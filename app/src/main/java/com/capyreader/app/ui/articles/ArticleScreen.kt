@@ -80,7 +80,9 @@ import com.capyreader.app.ui.articles.list.EmptyOnboardingView
 import com.capyreader.app.ui.articles.list.LabelBottomSheet
 import com.capyreader.app.ui.articles.list.LocalMarkAllRead
 import com.capyreader.app.ui.articles.list.MarkAllReadDialog
+import com.capyreader.app.ui.articles.list.ArticleListScrollState
 import com.capyreader.app.ui.articles.list.ResetScrollBehaviorEffect
+import com.capyreader.app.ui.articles.list.rememberArticleListScrollState
 import com.capyreader.app.ui.articles.list.SearchView
 import com.capyreader.app.ui.articles.list.SwipeUpActionBox
 import com.capyreader.app.ui.articles.magazine.MagazineArticleList
@@ -233,27 +235,34 @@ fun ArticleScreen(
         }
         val listState = articles.rememberLazyListState()
         val gridState = articles.rememberLazyGridState()
+        val isMagazineLayout = articleListLayout == ArticleListLayout.MAGAZINE
+
+        // The list behaviours (mark read on scroll, new-articles button, app bar reset,
+        // scroll-to-selected) run against whichever state the current layout scrolls.
+        val listScrollState = rememberArticleListScrollState(listState)
+        val gridScrollState = rememberArticleListScrollState(gridState)
+        val scrollState = if (isMagazineLayout) gridScrollState else listScrollState
 
         ResetScrollBehaviorEffect(
-            listState = listState,
+            scrollState = scrollState,
             scrollBehavior = scrollBehavior
         )
 
         val scrollToTop = {
             coroutineScope.launch {
-                listState.scrollToItem(0)
+                scrollState.scrollToItem(0)
             }
         }
 
         ScrollToSelectedArticleEffect(
             selectedArticleKey = selectedArticleID,
             articles = articles,
-            listState = listState,
+            scrollState = scrollState,
         )
 
         val newArticles = rememberNewArticlesIndicator(
             articles = presentedArticles,
-            listState = listState,
+            scrollState = scrollState,
             enabled = !viewModel.markReadOnScrollEnabled,
         )
 
@@ -265,7 +274,7 @@ fun ArticleScreen(
 
         if (presentedFilter != scrolledFilter) {
             SideEffect {
-                listState.requestScrollToItem(0)
+                scrollState.requestScrollToItem(0)
                 setScrolledFilter(presentedFilter)
             }
         }
@@ -284,7 +293,7 @@ fun ArticleScreen(
         }
 
         MarkReadOnScrollEffect(
-            listState = listState,
+            scrollState = scrollState,
             articles = articles,
             active = !search.isActive,
             scrollHighWaterMark = viewModel.scrollHighWaterMark,
@@ -634,6 +643,9 @@ fun ArticleScreen(
                                             onMarkAllRead = { range ->
                                                 onMarkAllRead(range)
                                             },
+                                            enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
+                                            showNewArticles = newArticles.isVisible,
+                                            scrollToTop = { scrollToTop() },
                                         )
                                     } else {
                                         ArticleList(
@@ -677,7 +689,7 @@ fun ArticleScreen(
                 }
 
                 MarkReadOnScrollEffect(
-                    listState = searchListState,
+                    scrollState = rememberArticleListScrollState(searchListState),
                     articles = searchResults,
                     active = true,
                     scrollHighWaterMark = searchHighWaterMark.intValue,
@@ -880,7 +892,7 @@ private fun rememberInitialLoad(items: LazyPagingItems<*>): Boolean {
 
 @Composable
 private fun MarkReadOnScrollEffect(
-    listState: LazyListState,
+    scrollState: ArticleListScrollState,
     articles: LazyPagingItems<Article>,
     active: Boolean,
     scrollHighWaterMark: Int,
@@ -901,7 +913,7 @@ private fun MarkReadOnScrollEffect(
     var lastItemCount by remember { mutableIntStateOf(0) }
 
     if (enabled) {
-        LaunchedEffect(listState) {
+        LaunchedEffect(scrollState) {
             snapshotFlow { currentArticles.itemCount }
                 .filter { it > 0 }
                 .distinctUntilChanged()
@@ -910,20 +922,20 @@ private fun MarkReadOnScrollEffect(
                     lastItemCount = itemCount
 
                     if (previousItemCount > 0 && itemCount != previousItemCount) {
-                        listState.scrollToItem(0)
+                        scrollState.scrollToItem(0)
                     }
                 }
         }
 
-        LaunchedEffect(listState) {
+        LaunchedEffect(scrollState) {
             snapshotFlow { currentArticles.itemCount }
                 .distinctUntilChanged()
                 .collect(clampScrollHighWaterMark)
         }
 
-        LaunchedEffect(listState) {
+        LaunchedEffect(scrollState) {
             snapshotFlow {
-                listState.firstVisibleItemIndex - 1
+                scrollState.firstVisibleItemIndex - 1
             }
                 .distinctUntilChanged()
                 .debounce(500)

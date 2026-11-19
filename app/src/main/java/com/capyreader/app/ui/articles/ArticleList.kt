@@ -37,6 +37,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.capyreader.app.R
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.ui.articles.list.ArticleListScrollState
 import com.capyreader.app.ui.isSinglePane
 import com.jocmp.capy.Article
 import com.jocmp.capy.MarkRead
@@ -134,7 +135,7 @@ fun ArticleList(
 fun ScrollToSelectedArticleEffect(
     selectedArticleKey: String?,
     articles: LazyPagingItems<Article>,
-    listState: LazyListState,
+    scrollState: ArticleListScrollState,
 ) {
     val isSinglePane = isSinglePane()
 
@@ -142,8 +143,8 @@ fun ScrollToSelectedArticleEffect(
         if (isSinglePane) return@LaunchedEffect
         val id = selectedArticleKey ?: return@LaunchedEffect
         val index = articles.itemSnapshotList.indexOfFirst { it?.id == id }
-        if (index > -1 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            listState.animateScrollToItem(index)
+        if (index > -1 && !scrollState.isItemVisible(index)) {
+            scrollState.animateScrollToItem(index)
         }
     }
 }

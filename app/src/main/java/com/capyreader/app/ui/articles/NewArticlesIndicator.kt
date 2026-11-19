@@ -1,6 +1,5 @@
 package com.capyreader.app.ui.articles
 
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -9,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.capyreader.app.ui.articles.list.ArticleListScrollState
 import com.jocmp.capy.articles.SortOrder
 import java.time.ZonedDateTime
 
@@ -46,7 +46,7 @@ class NewArticlesIndicator {
 @Composable
 fun rememberNewArticlesIndicator(
     articles: PresentedArticles,
-    listState: LazyListState,
+    scrollState: ArticleListScrollState,
     enabled: Boolean,
 ): NewArticlesIndicator {
     val indicator = remember(articles.filter, articles.sortOrder) { NewArticlesIndicator() }
@@ -63,10 +63,11 @@ fun rememberNewArticlesIndicator(
             val head = items.itemSnapshotList.firstOrNull()?.let {
                 ListHead(id = it.id, publishedAt = it.publishedAt)
             }
-            val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-            val presentedID = firstVisible?.let { items.itemSnapshotList.getOrNull(it.index)?.id }
+            val firstVisibleIndex = scrollState.firstVisibleItemIndex
+            val firstVisibleID = scrollState.firstVisibleItemKey() as? String
+            val presentedID = items.itemSnapshotList.getOrNull(firstVisibleIndex)?.id
 
-            Triple(head, firstVisible?.key as? String, presentedID)
+            Triple(head, firstVisibleID, presentedID)
         }.collect { (head, firstVisibleID, presentedID) ->
             indicator.update(head = head, firstVisibleID = firstVisibleID, presentedID = presentedID)
         }

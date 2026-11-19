@@ -1,6 +1,5 @@
 package com.capyreader.app.ui.articles.list
 
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -13,19 +12,19 @@ import androidx.compose.runtime.snapshotFlow
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResetScrollBehaviorEffect(
-    listState: LazyListState,
+    scrollState: ArticleListScrollState,
     scrollBehavior: TopAppBarScrollBehavior
 ) {
-    val resetContentOffset by remember(listState) {
+    val resetContentOffset by remember(scrollState) {
         derivedStateOf {
-            listState.firstVisibleItemScrollOffset == 0 &&
-                    listState.firstVisibleItemIndex == 0
+            scrollState.firstVisibleItemScrollOffset == 0 &&
+                    scrollState.firstVisibleItemIndex == 0
         }
     }
 
     val resetScrollBehaviorOffset = {
-        val maxCardSize = listState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.size } ?: 0
-        val nextContentOffset = -(maxCardSize * listState.firstVisibleItemIndex).toFloat()
+        val maxCardSize = scrollState.maxVisibleItemSize
+        val nextContentOffset = -(maxCardSize * scrollState.firstVisibleItemIndex).toFloat()
         scrollBehavior.state.contentOffset = nextContentOffset
     }
 
@@ -35,11 +34,11 @@ fun ResetScrollBehaviorEffect(
         }
     }
 
-    LaunchedEffect(listState) {
-        var previousIndex = listState.firstVisibleItemIndex
-        snapshotFlow { listState.firstVisibleItemIndex }
+    LaunchedEffect(scrollState) {
+        var previousIndex = scrollState.firstVisibleItemIndex
+        snapshotFlow { scrollState.firstVisibleItemIndex }
             .collect { index ->
-                val jumped = index > previousIndex && !listState.isScrollInProgress
+                val jumped = index > previousIndex && !scrollState.isScrollInProgress
                 previousIndex = index
                 if (jumped) {
                     resetScrollBehaviorOffset()

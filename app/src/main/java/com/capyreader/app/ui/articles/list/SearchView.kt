@@ -66,7 +66,7 @@ fun SearchView(
     ScrollToSelectedArticleEffect(
         selectedArticleKey = selectedArticleID,
         articles = results,
-        listState = listState,
+        scrollState = rememberArticleListScrollState(listState),
     )
 
     Surface(

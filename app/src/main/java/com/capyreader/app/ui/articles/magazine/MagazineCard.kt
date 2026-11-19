@@ -23,6 +23,11 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,7 +40,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -51,6 +58,10 @@ import com.capyreader.app.preferences.ThemeMode
 import com.capyreader.app.ui.articles.ArticleRowOptions
 import com.capyreader.app.ui.articles.FaviconBadge
 import com.capyreader.app.ui.articles.StyleProviders
+import com.capyreader.app.ui.articles.list.ArticleActionMenu
+import com.capyreader.app.ui.articles.LocalArticleActions
+import com.capyreader.app.ui.articles.LocalLabelsActions
+import com.capyreader.app.ui.components.LocalSnackbarHost
 import com.capyreader.app.ui.articles.rememberAccentColor
 import com.capyreader.app.ui.articles.displayFeedName
 import com.capyreader.app.ui.fixtures.PreviewKoinApplication
@@ -58,12 +69,14 @@ import com.capyreader.app.ui.theme.CapyTheme
 import com.capyreader.app.ui.theme.LocalAppTheme
 import com.jocmp.capy.Article
 import com.jocmp.capy.EnclosureType
+import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.relativeTime
 import com.capyreader.app.ui.LocalTimeFormats
 import java.net.URL
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlinx.coroutines.launch
 
 private val CARD_SHAPE = RoundedCornerShape(16.dp)
 
@@ -92,9 +105,19 @@ fun MagazineCoverCard(
     options: ArticleRowOptions,
     currentTime: LocalDateTime,
     onSelect: () -> Unit,
-    onLongClick: () -> Unit,
+    onMarkAllRead: (MarkRead) -> Unit = {},
 ) {
     val isMonochrome = LocalAppTheme.current.value == AppTheme.MONOCHROME
+    val haptics = LocalHapticFeedback.current
+    val (isArticleMenuOpen, setArticleMenuOpen) = remember { mutableStateOf(false) }
+    val labelsActions = LocalLabelsActions.current
+    val snackbarHost = LocalSnackbarHost.current
+    val scope = rememberCoroutineScope()
+    val savedForLaterMessage = stringResource(R.string.saved_for_later_success)
+    val openArticleMenu = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        setArticleMenuOpen(true)
+    }
     val disabledColor = ListItemDefaults.colors().disabledContentColor
     val titleColor = if (dim) disabledColor else MaterialTheme.colorScheme.onSurface
     val metaColor = if (dim) disabledColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -112,7 +135,7 @@ fun MagazineCoverCard(
                 .clip(CARD_SHAPE)
                 .combinedClickable(
                     onClick = onSelect,
-                    onLongClick = onLongClick,
+                    onLongClick = openArticleMenu,
                     onLongClickLabel = stringResource(R.string.article_actions_open_menu),
                 )
                 .drawWithContent {
@@ -157,6 +180,37 @@ fun MagazineCoverCard(
                     )
                 }
             }
+
+            // Same long-press menu as a list row; it is anchored at the card so it opens where
+            // the finger was.
+            val articleActions = LocalArticleActions.current
+
+            ArticleActionMenu(
+                expanded = isArticleMenuOpen,
+                article = article,
+                index = index,
+                showLabels = labelsActions.showLabels,
+                showSaveForLater = articleActions.showSaveForLater,
+                onMarkAllRead = {
+                    setArticleMenuOpen(false)
+                    onMarkAllRead(it)
+                },
+                onOpenLabels = {
+                    setArticleMenuOpen(false)
+                    labelsActions.openSheet(article.id)
+                },
+                onSaveForLater = { url ->
+                    setArticleMenuOpen(false)
+                    articleActions.saveForLater(url) { result ->
+                        if (result.isSuccess) {
+                            scope.launch { snackbarHost.showSnackbar(savedForLaterMessage) }
+                        }
+                    }
+                },
+                onDismissRequest = {
+                    setArticleMenuOpen(false)
+                }
+            )
         }
     }
 }
@@ -480,7 +534,6 @@ private fun MagazineCardGallery(appTheme: AppTheme, themeMode: ThemeMode) {
                                     options = ArticleRowOptions(),
                                     currentTime = currentTime,
                                     onSelect = {},
-                                    onLongClick = {},
                                 )
                             }
                         }
