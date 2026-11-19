@@ -74,10 +74,14 @@ fun MagazineArticleList(
                 } else {
                     MagazineCoverCard(
                         article = item,
+                        index = index,
                         hero = hero,
                         selected = selectedArticleKey == item.id,
                         dim = item.read && articleOptions.dim,
+                        options = articleOptions,
+                        currentTime = currentTime,
                         onSelect = { onSelect(item) },
+                        onLongClick = {},
                     )
                 }
             }
