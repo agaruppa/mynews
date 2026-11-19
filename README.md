@@ -1,87 +1,51 @@
-# Capy Reader
+# My News
 
-<img src="./site/capy.png" width="100px">
+An Android RSS reader built for **magazine-style reading**: articles are shown as large illustrated cards with generous spacing and typography, and the reader page is laid out like a magazine page rather than a plain list of headlines.
 
-_A smallish RSS reader with support for Feedbin, FreshRSS, Miniflux and local feeds._
+My News is a fork of [Capy Reader](https://github.com/jocmp/capyreader), modified for a single purpose — to make daily reading feel like flipping through a magazine.
 
-![Tests](https://github.com/jocmp/capyreader/actions/workflows/test.yml/badge.svg) <a href="https://hosted.weblate.org/engage/capy-reader/">
- <img src="https://hosted.weblate.org/widget/capy-reader/strings/svg-badge.svg" alt="Translation status" />
-</a>
+## Where it comes from
 
-## Download
+| | |
+|---|---|
+| Upstream project | [Capy Reader](https://github.com/jocmp/capyreader) by [jocmp](https://github.com/jocmp) |
+| Based on | tag `2026.11.1217` |
+| License | GNU GPL-3.0 — inherited, unchanged (see [LICENSE](LICENSE)) |
 
-- [Google Play][gplay_link]
-- [F-Droid][fdroid_link]
-- [IzzyOnDroid][izzy_link]
-- [GitHub Releases][github_link]
+This is an unofficial fork. It is not affiliated with or endorsed by the upstream author.
 
-Capy Reader is free across all sources. It is available for devices running Android 11 or later.
+## What was changed
 
-### Releases
+The fork keeps the upstream engine (feed parsing, sync with Feedbin / FreshRSS / Miniflux / local feeds, widgets) and changes presentation and a few workflows:
 
-- Google Play and F-Droid releases happen every week or so depending on new features, bugfixes and translations.
-- Nightly releases are a separate package marked with a "-nightly" suffix. These are unstable, untested builds.
+- **Magazine reading mode made the default presentation.** Article lists use the illustrated card layout — a picture, a wide title and a short excerpt per story — and the article page keeps the spacious magazine typography, so the app opens and reads like a magazine.
+- **Full rebranding.** New application name, icon, navigation mark, notification icon and widget graphics. All artwork of the original brand was replaced or removed.
+- **Complete Russian interface**, including a Russian locale declaration so Android's per-app language setting switches the whole app.
+- **New "Folders" screen** in Settings (under the account section): list all feeds folders with the number of feeds in each, create a folder together with the feeds that belong to it, rename, delete with confirmation, and toggle feeds in or out of a folder.
+- **About screen cleaned up**: donation links, project websites and marketing lines removed; the GPL attribution line to the upstream project is kept.
+- **Saved images** go to `Pictures/My News`.
+- **Crash log export** writes `mynews_crash_logs.txt`; nothing is sent anywhere automatically — the file is created locally and you choose the recipient through Android's share sheet.
 
-## Reporting a bug
+## Install
 
-Bug reports are always welcome and are a top priority. Please search the [discussions](https://github.com/jocmp/capyreader/discussions) first and issues to make sure the bug is new and hasn't been reported yet.
+Download `MyNews-0.3.1.apk` from the [Releases](../../releases) page and open it on the device (Android 11 / API 30 or newer). You may need to allow installation from unknown sources.
 
-If you're in doubt or run into an unreported issue, go ahead and submit a bug report. Please include details like app version, OS version, and steps to reproduce the bug. Screenshots are also useful!
+The APK is signed with a project-specific key. Builds of the upstream app cannot be installed over it, and vice versa — export your subscriptions first if you are migrating.
 
-[Report a bug](https://github.com/jocmp/capyreader/discussions/new?category=bugs)
+## Build
 
-## Feature Requests
+Requirements: JDK 21, Android SDK with `compileSdk 37` and build-tools 37.
 
-If you have questions or a general feature request, please post them to discussions as a [feature request](https://github.com/jocmp/capyreader/discussions/new?category=feature-requests).
+```sh
+./gradlew :app:assembleFreeRelease
+```
 
-### Full Content Support
+The `free` flavour is the one used for the released APK: no Firebase, no Crashlytics, no analytics. Signing is configured through `secrets.properties` (not tracked), with `store_password`, `key_alias` and `key_password`, pointing at a keystore of your own.
 
-Sometimes Capy's full content mode doesn't work as expected on a site due to the chaos of the web.
+## Changes and source
 
-When this happens, please submit a separate issue to support full content for that site: [Full Content Request form](https://github.com/jocmp/capyreader/discussions/categories/full-content-request)
+The modifications are published in this repository, as required by the GPL. Changes made in 2026 are tracked in the commit history of the `main` branch, starting from the upstream tag `2026.11.1217`.
 
-Writing and verifying full content parsers can be time consuming. If you find this useful, [consider donating](https://ko-fi.com/capyreader) to show your support.
+## License
 
-## Roadmap
-
-Check out the [project roadmap](https://github.com/users/jocmp/projects/3) to see what's currently in progress and on deck.
-
-## Contributing
-
-### Translations
-
-Translations are hosted on [Weblate](https://hosted.weblate.org/projects/capy-reader) and are open to everyone to add or update translations. If you don't see your language, feel free to add it!
-
-### Pull Requests
-
-If you want to create a pull request **please ask first.** This will save time in review, and save your time writing code if it doesn't fit for the app.
-
-## Building the app
-
-### Getting Started
-
-1. Clone this repository
-2. Install [Android Studio](https://developer.android.com/studio) if you don't have it already
-3. Sync Gradle
-4. In the toolbar, go to Run > Run 'app'
-
-#### Build a signed release (Optional)
-
-By default the app will build with a debug keystore. Follow the instructions below to build a signed release.
-
-1. Ensure you have a keystore with the name `release.keystore` in the root directory.
-2. Next, create a file called `secrets.properties`, also in the root directory, with the following values
-
-    ```properties
-    key_alias=
-    store_password=
-    key_password=
-    ```
-
-
-[gplay_link]: https://play.google.com/store/apps/details?id=com.capyreader.app
-[fdroid_link]: https://f-droid.org/packages/com.capyreader.app/
-[izzy_link]: https://apt.izzysoft.de/fdroid/index/apk/com.capyreader.app
-[izzy_img]: https://img.shields.io/endpoint?url=https://apt.izzysoft.de/fdroid/api/v1/shield/com.capyreader.app&label=IzzyOnDroid
-[github_link]: https://github.com/jocmp/capyreader/releases/latest
-[github_img]: https://img.shields.io/github/v/release/jocmp/capyreader?logo=GitHub
+GNU General Public License v3.0. See [LICENSE](LICENSE). Copyright of the original work belongs to its authors; modifications are distributed under the same licence.
