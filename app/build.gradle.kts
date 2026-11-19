@@ -24,11 +24,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.capyreader.app"
+        applicationId = "com.agaruppa.mynews"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1217
-        versionName = "2026.11.1217"
+        versionCode = 1
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
