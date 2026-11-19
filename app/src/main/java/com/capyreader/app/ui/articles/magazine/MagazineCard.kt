@@ -564,3 +564,9 @@ private fun MagazineCardPreviewDark() {
 private fun MagazineCardPreviewMonochrome() {
     MagazineCardGallery(appTheme = AppTheme.MONOCHROME, themeMode = ThemeMode.LIGHT)
 }
+
+@Preview(name = "Magazine card - RTL", widthDp = 400, heightDp = 2400, locale = "ar")
+@Composable
+private fun MagazineCardPreviewRtl() {
+    MagazineCardGallery(appTheme = AppTheme.DEFAULT, themeMode = ThemeMode.LIGHT)
+}

@@ -1,5 +1,11 @@
 package com.capyreader.app.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -36,6 +42,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.ui.accounts.AddAccountScreen
 import com.capyreader.app.ui.accounts.LoginScreen
 import com.capyreader.app.ui.articles.ArticleDetailScreen
@@ -63,6 +70,11 @@ fun App(
     onDeepLinkConsumed: () -> Unit = {},
 ) {
     val backStack = rememberNavBackStack(*startBackStack.toTypedArray())
+    // Magazine mode opens articles with the cover hero, so the list -> reader move zooms in from
+    // the card instead of sliding sideways. Reduce motion turns the animation off entirely.
+    val articleListLayout by appPreferences.articleListOptions.layout.collectChangesWithCurrent()
+    val reduceMotion by appPreferences.reduceMotion.collectChangesWithCurrent()
+    val isMagazineLayout = articleListLayout == ArticleListLayout.MAGAZINE
 
     // Warm-start deep links (onNewIntent): replace the back stack with the link's synthetic stack.
     LaunchedEffect(deepLink) {
@@ -192,16 +204,37 @@ fun App(
                         // so this never fires there.
                         metadata = ListDetailSceneStrategy.detailPane() +
                             NavDisplay.transitionSpec {
-                                sharedAxisXEnter(forward = true) togetherWith
-                                    sharedAxisXExit(forward = true)
+                                articleDetailEnter(
+                                    forward = true,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                ) togetherWith articleDetailExit(
+                                    forward = true,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                )
                             } +
                             NavDisplay.popTransitionSpec {
-                                sharedAxisXEnter(forward = false) togetherWith
-                                    sharedAxisXExit(forward = false)
+                                articleDetailEnter(
+                                    forward = false,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                ) togetherWith articleDetailExit(
+                                    forward = false,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                )
                             } +
                             NavDisplay.predictivePopTransitionSpec {
-                                sharedAxisXEnter(forward = false) togetherWith
-                                    sharedAxisXExit(forward = false)
+                                articleDetailEnter(
+                                    forward = false,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                ) togetherWith articleDetailExit(
+                                    forward = false,
+                                    magazine = isMagazineLayout,
+                                    reduceMotion = reduceMotion,
+                                )
                             },
                     ) { key ->
                         ArticleDetailScreen(
@@ -236,6 +269,29 @@ fun App(
 }
 
 private const val ARTICLE_DETAIL_CONTENT_KEY = "article_detail"
+
+/** How far the reader starts scaled down when a magazine card opens it. */
+private const val MAGAZINE_OPEN_SCALE = 0.92f
+
+private fun articleDetailEnter(
+    forward: Boolean,
+    magazine: Boolean,
+    reduceMotion: Boolean,
+): EnterTransition = when {
+    !magazine -> sharedAxisXEnter(forward = forward)
+    reduceMotion -> EnterTransition.None
+    else -> scaleIn(initialScale = MAGAZINE_OPEN_SCALE) + fadeIn()
+}
+
+private fun articleDetailExit(
+    forward: Boolean,
+    magazine: Boolean,
+    reduceMotion: Boolean,
+): ExitTransition = when {
+    !magazine -> sharedAxisXExit(forward = forward)
+    reduceMotion -> ExitTransition.None
+    else -> scaleOut(targetScale = MAGAZINE_OPEN_SCALE) + fadeOut()
+}
 
 /** Matches the pane scaffold's original shared-axis offset (10% of the pane width). */
 private const val PANE_OFFSET_FACTOR = 0.10f
