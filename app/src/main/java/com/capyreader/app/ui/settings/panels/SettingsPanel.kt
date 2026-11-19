@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -46,6 +47,11 @@ sealed class SettingsPanel(@StringRes val title: Int) {
     @Parcelize
     data object Advanced : SettingsPanel(title = R.string.settings_section_advanced), Parcelable {
         override fun icon() = Icons.Rounded.Build
+    }
+
+    @Parcelize
+    data object Folders : SettingsPanel(title = R.string.settings_folders_title), Parcelable {
+        override fun icon() = Icons.Rounded.Folder
     }
 
     @Parcelize

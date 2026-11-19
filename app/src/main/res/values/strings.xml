@@ -394,4 +394,17 @@
     <string name="mark_read_position_toolbar">Toolbar</string>
     <string name="mark_read_position_floating_action_button">Floating Action Button</string>
     <string name="mark_all_read_button_position">Mark All Read Button Position</string>
+
+    <string name="settings_folders_title">Folders</string>
+    <string name="settings_folders_subtitle">Categories for subscriptions</string>
+    <string name="folder_actions_menu">Folder actions</string>
+    <string name="folders_settings_empty">No folders yet</string>
+    <string name="folders_settings_create">Create folder</string>
+    <string name="folders_settings_pick_feeds">Choose subscriptions</string>
+    <string name="folders_settings_needs_feed">A folder needs at least one subscription.</string>
+    <string name="folders_settings_no_feeds">No subscriptions yet</string>
+    <plurals name="folders_settings_feed_count">
+        <item quantity="one">%d feed</item>
+        <item quantity="other">%d feeds</item>
+    </plurals>
 </resources>

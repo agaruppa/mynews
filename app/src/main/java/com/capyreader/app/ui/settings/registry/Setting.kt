@@ -10,6 +10,7 @@ enum class Setting {
     OPML_EXPORT,
     STARRED_EXPORT,
     REMOVE_ACCOUNT,
+    FOLDERS,
 
     SORT_ORDER,
     ARTICLE_LIST_PREVIEW,

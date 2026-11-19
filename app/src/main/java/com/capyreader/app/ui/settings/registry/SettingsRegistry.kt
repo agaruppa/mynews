@@ -37,7 +37,7 @@ object SettingsRegistry {
             SettingsPanel.Account -> listOf(
                 SettingsSection(
                     title = R.string.settings_section_account,
-                    settings = listOf(Setting.ACCOUNT, Setting.SERVER),
+                    settings = listOf(Setting.ACCOUNT, Setting.SERVER, Setting.FOLDERS),
                 ),
                 SettingsSection(
                     title = R.string.settings_section_refresh,
@@ -169,7 +169,8 @@ object SettingsRegistry {
             )
 
             SettingsPanel.Notifications,
-            SettingsPanel.About -> emptyList()
+            SettingsPanel.About,
+            SettingsPanel.Folders -> emptyList()
         }
     }
 
@@ -199,6 +200,7 @@ object SettingsRegistry {
             Setting.OPML_EXPORT -> R.string.opml_export_button_text
             Setting.STARRED_EXPORT -> R.string.starred_export_button_text
             Setting.REMOVE_ACCOUNT -> removeAccountTitle(source)
+            Setting.FOLDERS -> R.string.settings_folders_title
             Setting.SORT_ORDER -> R.string.article_list_sort_title
             Setting.ARTICLE_LIST_PREVIEW -> null
             Setting.ARTICLE_LIST_FONT_SIZE -> R.string.article_font_scale_label
@@ -285,6 +287,7 @@ object SettingsRegistry {
                 R.string.badge_style_hide,
             )
             Setting.CRASH_LOGS -> listOf(R.string.crash_log_export_item_subtitle)
+            Setting.FOLDERS -> listOf(R.string.settings_folders_subtitle)
             else -> emptyList()
         }
     }

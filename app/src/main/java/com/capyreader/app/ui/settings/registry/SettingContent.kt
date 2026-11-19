@@ -15,6 +15,7 @@ import com.capyreader.app.ui.settings.panels.CrashLogsRow
 import com.capyreader.app.ui.settings.panels.CrashReportingRow
 import com.capyreader.app.ui.settings.panels.EInkScrollbarRow
 import com.capyreader.app.ui.settings.panels.FiltersRow
+import com.capyreader.app.ui.settings.panels.FoldersRow
 import com.capyreader.app.ui.settings.panels.HorizontalPaginationRow
 import com.capyreader.app.ui.settings.panels.ImagePreviewRow
 import com.capyreader.app.ui.settings.panels.InAppBrowserRow
@@ -56,6 +57,7 @@ import com.capyreader.app.ui.settings.panels.UnreadBadgesRow
 fun SettingContent(
     setting: Setting,
     onRemoveAccount: () -> Unit,
+    onOpenFolders: () -> Unit,
 ) {
     when (setting) {
         Setting.ACCOUNT -> AccountNameRow()
@@ -67,6 +69,7 @@ fun SettingContent(
         Setting.OPML_EXPORT -> OPMLExportRow()
         Setting.STARRED_EXPORT -> StarredExportRow()
         Setting.REMOVE_ACCOUNT -> RemoveAccountRow(onRemoveAccount = onRemoveAccount)
+        Setting.FOLDERS -> FoldersRow(onClick = onOpenFolders)
         Setting.SORT_ORDER -> SortOrderSetting()
         Setting.ARTICLE_LIST_PREVIEW -> ArticleListPreviewRow()
         Setting.ARTICLE_LIST_FONT_SIZE -> ArticleListFontSizeRow()

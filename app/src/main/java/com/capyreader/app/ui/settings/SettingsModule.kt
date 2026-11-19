@@ -4,6 +4,7 @@ import com.capyreader.app.transfers.OPMLImportWorker
 import com.capyreader.app.ui.settings.panels.AccountSettingsViewModel
 import com.capyreader.app.ui.settings.panels.DisplaySettingsViewModel
 import com.capyreader.app.ui.settings.panels.GeneralSettingsViewModel
+import com.capyreader.app.ui.settings.panels.FoldersSettingsViewModel
 import com.capyreader.app.ui.settings.panels.GesturesSettingsViewModel
 import com.capyreader.app.ui.settings.panels.SettingsViewModel
 import org.koin.core.module.dsl.viewModel
@@ -35,6 +36,11 @@ val settingsModule = module {
     viewModel {
         GesturesSettingsViewModel(
             appPreferences = get(),
+        )
+    }
+    viewModel {
+        FoldersSettingsViewModel(
+            account = get(),
         )
     }
     viewModel {

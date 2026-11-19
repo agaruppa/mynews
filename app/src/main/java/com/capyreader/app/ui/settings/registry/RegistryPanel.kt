@@ -30,6 +30,7 @@ fun RegistryPanel(
     highlighted: Setting?,
     onHighlightShown: () -> Unit,
     onRemoveAccount: () -> Unit,
+    onOpenFolders: () -> Unit,
 ) {
     val sections = remember(panel, environment) {
         SettingsRegistry.sections(panel, environment)
@@ -50,6 +51,7 @@ fun RegistryPanel(
                             SettingContent(
                                 setting = setting,
                                 onRemoveAccount = onRemoveAccount,
+                                onOpenFolders = onOpenFolders,
                             )
                         }
                     }

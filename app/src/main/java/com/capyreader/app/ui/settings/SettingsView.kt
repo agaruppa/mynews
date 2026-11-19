@@ -27,6 +27,7 @@ import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.provideLinkOpener
 import com.capyreader.app.ui.settings.panels.AboutSettingsPanel
+import com.capyreader.app.ui.settings.panels.FoldersSettingsScreen
 import com.capyreader.app.ui.settings.panels.NotificationsSettingsPanel
 import com.capyreader.app.ui.settings.panels.SettingsPanel
 import com.capyreader.app.ui.settings.panels.SettingsViewModel
@@ -122,6 +123,8 @@ fun SettingsView(
 
                             SettingsPanel.About -> AboutSettingsPanel()
 
+                            SettingsPanel.Folders -> FoldersSettingsScreen()
+
                             SettingsPanel.Account,
                             SettingsPanel.ArticleList,
                             SettingsPanel.Reader,
@@ -132,6 +135,7 @@ fun SettingsView(
                                 highlighted = highlighted,
                                 onHighlightShown = { highlighted = null },
                                 onRemoveAccount = onRemoveAccount,
+                                onOpenFolders = { navigateToPanel(SettingsPanel.Folders) },
                             )
                         }
                     }

@@ -393,4 +393,19 @@
     <string name="font_option_inter" translatable="false">Inter</string>
     <string name="font_option_jost" translatable="false">Jost</string>
     <string name="font_option_literata" translatable="false">Literata</string>
+
+    <string name="settings_folders_title">Папки</string>
+    <string name="settings_folders_subtitle">Категории подписок</string>
+    <string name="folder_actions_menu">Действия с папкой</string>
+    <string name="folders_settings_empty">Папок пока нет</string>
+    <string name="folders_settings_create">Создать папку</string>
+    <string name="folders_settings_pick_feeds">Выберите подписки</string>
+    <string name="folders_settings_needs_feed">В папке должна быть хотя бы одна подписка.</string>
+    <string name="folders_settings_no_feeds">Подписок пока нет</string>
+    <plurals name="folders_settings_feed_count">
+        <item quantity="one">%d лента</item>
+        <item quantity="few">%d ленты</item>
+        <item quantity="many">%d лент</item>
+        <item quantity="other">%d ленты</item>
+    </plurals>
 </resources>
