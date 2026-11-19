@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  My News card mark, used as the monochrome "no image" placeholder.
+  Single flat colour on purpose: every element is meant to be recoloured by
+  the consumer's tint, so it reads on both light and dark themes.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:pathData="M36.00,22.00 H72.00 A8.00,8.00 0 0 1 80.00,30.00 V78.00 A8.00,8.00 0 0 1 72.00,86.00 H36.00 A8.00,8.00 0 0 1 28.00,78.00 V30.00 A8.00,8.00 0 0 1 36.00,22.00 Z M37.00,26.50 H71.00 A4.50,4.50 0 0 1 75.50,31.00 V77.00 A4.50,4.50 0 0 1 71.00,81.50 H37.00 A4.50,4.50 0 0 1 32.50,77.00 V31.00 A4.50,4.50 0 0 1 37.00,26.50 Z"
+      android:fillColor="#FF000000"
+      android:fillType="evenOdd"/>
+  <path
+      android:pathData="M36.00,22.00 H72.00 A8.00,8.00 0 0 1 80.00,30.00 V33.00 H28.00 V30.00 A8.00,8.00 0 0 1 36.00,22.00 Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M40.50,40.00 H67.50 A2.50,2.50 0 0 1 67.50,45.00 H40.50 A2.50,2.50 0 0 1 40.50,40.00 Z"
+      android:fillColor="#FF000000"/>
+  <path
+      android:pathData="M40.50,51.00 H55.50 A2.50,2.50 0 0 1 55.50,56.00 H40.50 A2.50,2.50 0 0 1 40.50,51.00 Z"
+      android:fillColor="#FF000000"/>
+</vector>

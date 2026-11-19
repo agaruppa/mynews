@@ -48,7 +48,7 @@ import com.capyreader.app.ui.accounts.LoginScreen
 import com.capyreader.app.ui.articles.ArticleDetailScreen
 import com.capyreader.app.ui.articles.ArticleScreen
 import com.capyreader.app.ui.articles.LocalArticlePaneExpansion
-import com.capyreader.app.ui.articles.detail.CapyPlaceholder
+import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.articles.media.MediaSceneStrategy
 import com.capyreader.app.ui.articles.media.MediaScreen
 import com.capyreader.app.ui.articles.media.VideoScreen
@@ -180,7 +180,7 @@ fun App(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CapyPlaceholder()
+                                    MyNewsPlaceholder()
                                 }
                             }
                         )

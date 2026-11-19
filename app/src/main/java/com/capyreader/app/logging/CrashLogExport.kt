@@ -35,7 +35,7 @@ import com.jocmp.capy.common.withUIContext
 class CrashLogExport(private val context: Context, private val source: Source) {
     suspend fun export(exception: Throwable? = null) = withNonCancellableContext {
         try {
-            val file = context.createCacheFile("capy_crash_logs.txt")
+            val file = context.createCacheFile("mynews_crash_logs.txt")
 
             file.appendText(buildDebugInfo() + "\n\n")
             exception?.let { file.appendText("$it\n\n") }

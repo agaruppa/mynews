@@ -10,11 +10,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.capyreader.app.R
 
 @Composable
-fun CapyPlaceholder() {
+fun MyNewsPlaceholder() {
     val tint = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
 
     Icon(
-        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+        painter = painterResource(id = R.drawable.mynews_placeholder),
         contentDescription = null,
         tint = tint
     )
@@ -22,10 +22,10 @@ fun CapyPlaceholder() {
 
 @Preview
 @Composable
-private fun CapyPlaceholderPreview() {
+private fun MyNewsPlaceholderPreview() {
     MaterialTheme {
         Surface {
-            CapyPlaceholder()
+            MyNewsPlaceholder()
         }
     }
 }

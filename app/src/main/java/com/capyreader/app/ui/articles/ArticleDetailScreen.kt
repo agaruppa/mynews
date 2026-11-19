@@ -20,7 +20,7 @@ import com.capyreader.app.ui.LocalConnectivity
 import com.capyreader.app.ui.LocalLinkOpener
 import com.capyreader.app.ui.articles.audio.AudioPlayerController
 import com.capyreader.app.ui.articles.detail.ArticleView
-import com.capyreader.app.ui.articles.detail.CapyPlaceholder
+import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.articles.list.LabelBottomSheet
 import com.capyreader.app.ui.provideLinkOpener
@@ -106,7 +106,7 @@ fun ArticleDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (!isSinglePane()) {
-                    CapyPlaceholder()
+                    MyNewsPlaceholder()
                 }
             }
         } else {

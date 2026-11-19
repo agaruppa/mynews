@@ -23,7 +23,7 @@ import com.capyreader.app.BuildConfig
 import com.capyreader.app.setupCommonModules
 import com.capyreader.app.ui.CrashReporting
 import com.capyreader.app.ui.LocalLinkOpener
-import com.capyreader.app.ui.articles.detail.CapyPlaceholder
+import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.provideLinkOpener
 import com.capyreader.app.ui.settings.panels.AboutSettingsPanel
@@ -103,7 +103,7 @@ fun SettingsView(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        CapyPlaceholder()
+                        MyNewsPlaceholder()
                     }
                 } else if (panel != null) {
                     SettingsPanelScaffold(
