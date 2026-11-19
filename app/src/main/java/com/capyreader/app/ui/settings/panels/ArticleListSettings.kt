@@ -166,6 +166,18 @@ fun ImagePreviewRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
 }
 
 @Composable
+fun MagazineLayoutRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
+    RowItem {
+        TextSwitch(
+            onCheckedChange = viewModel::updateMagazineLayout,
+            checked = viewModel.magazineLayout,
+            title = stringResource(R.string.magazine_layout_label),
+            subtitle = stringResource(R.string.magazine_layout_subtitle),
+        )
+    }
+}
+
+@Composable
 fun ListSwipeStartRow(viewModel: GesturesSettingsViewModel = koinViewModel()) {
     PreferenceSelect(
         selected = viewModel.rowSwipeStart,

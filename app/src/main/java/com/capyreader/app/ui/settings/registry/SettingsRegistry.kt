@@ -76,6 +76,7 @@ object SettingsRegistry {
                         Setting.SHOW_SUMMARY,
                         Setting.SHORTEN_TITLES,
                         Setting.IMAGE_PREVIEW,
+                        Setting.MAGAZINE_LAYOUT,
                         Setting.UNREAD_BADGES,
                     ),
                 ),
@@ -206,6 +207,7 @@ object SettingsRegistry {
             Setting.SHOW_SUMMARY -> R.string.settings_article_list_summary
             Setting.SHORTEN_TITLES -> R.string.settings_article_list_shorten_titles
             Setting.IMAGE_PREVIEW -> R.string.image_preview_label
+            Setting.MAGAZINE_LAYOUT -> R.string.magazine_layout_label
             Setting.LIST_SWIPE_START -> R.string.settings_gestures_list_row_swipe_start
             Setting.LIST_SWIPE_END -> R.string.settings_gestures_list_row_swipe_end
             Setting.LIST_SWIPE_UP -> R.string.settings_gestures_list_swipe_up
@@ -263,6 +265,7 @@ object SettingsRegistry {
             )
 
             Setting.PURE_BLACK -> listOf(R.string.theme_mode_dark)
+            Setting.MAGAZINE_LAYOUT -> listOf(R.string.magazine_layout_keywords)
             Setting.MARK_ALL_READ_POSITION -> listOf(
                 R.string.mark_read_position_toolbar,
                 R.string.mark_read_position_floating_action_button,

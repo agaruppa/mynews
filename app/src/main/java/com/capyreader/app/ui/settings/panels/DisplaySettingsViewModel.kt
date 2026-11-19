@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.capyreader.app.common.ImagePreview
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.preferences.BadgeStyle
 import com.capyreader.app.preferences.ReaderImageVisibility
 import com.capyreader.app.preferences.ThemeMode
@@ -40,6 +41,11 @@ class DisplaySettingsViewModel(
         mutableStateOf(appPreferences.articleListOptions.showFeedIcons.get())
 
     private val _shortenTitles = mutableStateOf(appPreferences.articleListOptions.shortenTitles.get())
+
+    var magazineLayout by mutableStateOf(
+        appPreferences.articleListOptions.layout.get() == ArticleListLayout.MAGAZINE
+    )
+        private set
 
     var fontScale by mutableStateOf(appPreferences.articleListOptions.fontScale.get())
         private set
@@ -120,6 +126,14 @@ class DisplaySettingsViewModel(
         appPreferences.articleListOptions.showFeedName.set(show)
 
         _showFeedName.value = show
+    }
+
+    fun updateMagazineLayout(enabled: Boolean) {
+        val layout = if (enabled) ArticleListLayout.MAGAZINE else ArticleListLayout.LIST
+
+        appPreferences.articleListOptions.layout.set(layout)
+
+        magazineLayout = enabled
     }
 
     fun updateShortenTitles(shortenTitles: Boolean) {

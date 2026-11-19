@@ -23,6 +23,7 @@ import com.capyreader.app.ui.settings.panels.LastRefreshedRow
 import com.capyreader.app.ui.settings.panels.ListSwipeEndRow
 import com.capyreader.app.ui.settings.panels.ListSwipeStartRow
 import com.capyreader.app.ui.settings.panels.ListSwipeUpRow
+import com.capyreader.app.ui.settings.panels.MagazineLayoutRow
 import com.capyreader.app.ui.settings.panels.MarkAllReadPositionRow
 import com.capyreader.app.ui.settings.panels.MarkReadOnScrollRow
 import com.capyreader.app.ui.settings.panels.OPMLExportRow
@@ -74,6 +75,7 @@ fun SettingContent(
         Setting.SHOW_SUMMARY -> ShowSummaryRow()
         Setting.SHORTEN_TITLES -> ShortenTitlesRow()
         Setting.IMAGE_PREVIEW -> ImagePreviewRow()
+        Setting.MAGAZINE_LAYOUT -> MagazineLayoutRow()
         Setting.LIST_SWIPE_START -> ListSwipeStartRow()
         Setting.LIST_SWIPE_END -> ListSwipeEndRow()
         Setting.LIST_SWIPE_UP -> ListSwipeUpRow()

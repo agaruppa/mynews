@@ -185,6 +185,9 @@ class AppPreferences(context: Context) {
         val imagePreview: Preference<ImagePreview>
             get() = preferenceStore.getEnum("article_display_image_preview", ImagePreview.default)
 
+        val layout: Preference<ArticleListLayout>
+            get() = preferenceStore.getEnum("article_list_layout", ArticleListLayout.default)
+
         val shortenTitles: Preference<Boolean>
             get() = preferenceStore.getBoolean("article_display_shorten_titles", true)
 
