@@ -56,6 +56,7 @@ import com.capyreader.app.common.Saver
 import com.capyreader.app.common.asState
 import com.capyreader.app.preferences.AfterReadAllBehavior
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.preferences.ArticleListVerticalSwipe
 import com.capyreader.app.ui.LocalAppDrawer
 import com.capyreader.app.ui.LocalBadgeStyle
@@ -82,6 +83,8 @@ import com.capyreader.app.ui.articles.list.MarkAllReadDialog
 import com.capyreader.app.ui.articles.list.ResetScrollBehaviorEffect
 import com.capyreader.app.ui.articles.list.SearchView
 import com.capyreader.app.ui.articles.list.SwipeUpActionBox
+import com.capyreader.app.ui.articles.magazine.MagazineArticleList
+import com.capyreader.app.ui.articles.magazine.rememberLazyGridState
 import com.capyreader.app.ui.collectChangesWithCurrent
 import com.capyreader.app.ui.collectChangesWithDefault
 import com.capyreader.app.ui.components.ArticleSearch
@@ -160,6 +163,7 @@ fun ArticleScreen(
     val drawerState = appDrawer?.state ?: rememberDrawerState(DrawerValue.Closed)
     val showOnboarding by viewModel.showOnboarding.collectAsState(false)
     val badgeStyle by appPreferences.badgeStyle.collectChangesWithDefault()
+    val articleListLayout by appPreferences.articleListOptions.layout.asState()
 
     val articleList by viewModel.articleList.collectAsStateWithLifecycle()
     val presentedArticles = rememberPresentedArticles(articleList)
@@ -228,6 +232,7 @@ fun ArticleScreen(
             setUpdatePasswordDialogOpen(true)
         }
         val listState = articles.rememberLazyListState()
+        val gridState = articles.rememberLazyGridState()
 
         ResetScrollBehaviorEffect(
             listState = listState,
@@ -615,6 +620,21 @@ fun ArticleScreen(
 
                                     if (isRefreshInitialized && listLoaded && articles.itemCount == 0) {
                                         ArticleListEmptyView()
+                                    } else if (articleListLayout == ArticleListLayout.MAGAZINE) {
+                                        MagazineArticleList(
+                                            articles = articles,
+                                            gridState = gridState,
+                                            selectedArticleKey = selectedArticleID,
+                                            options = rememberArticleOptions(),
+                                            dimReadArticles = presentedArticles.filter.status != ArticleStatus.STARRED,
+                                            contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+                                            onSelect = { article ->
+                                                selectArticle(article)
+                                            },
+                                            onMarkAllRead = { range ->
+                                                onMarkAllRead(range)
+                                            },
+                                        )
                                     } else {
                                         ArticleList(
                                             articles = articles,
