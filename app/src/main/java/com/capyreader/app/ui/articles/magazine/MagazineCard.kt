@@ -23,9 +23,6 @@ import com.jocmp.capy.Article
 
 private val CARD_SHAPE = RoundedCornerShape(16.dp)
 
-private const val HERO_IMAGE_ASPECT_RATIO = 1.6f
-private const val CARD_IMAGE_ASPECT_RATIO = 1f
-
 @Composable
 fun MagazineCoverCard(
     article: Article,
@@ -49,9 +46,7 @@ fun MagazineCoverCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(
-                        if (hero) HERO_IMAGE_ASPECT_RATIO else CARD_IMAGE_ASPECT_RATIO
-                    )
+                    .aspectRatio(magazineImageAspectRatio(hero))
                     .clip(CARD_SHAPE)
                     .background(MaterialTheme.colorScheme.surfaceContainer),
             )

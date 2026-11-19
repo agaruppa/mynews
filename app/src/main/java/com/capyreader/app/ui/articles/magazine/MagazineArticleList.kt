@@ -57,17 +57,24 @@ fun MagazineArticleList(
         items(
             count = articles.itemCount,
             key = articles.itemKey { it.id },
-            span = { GridItemSpan(1) },
+            span = { index ->
+                if (magazineHeroSpan(index)) {
+                    GridItemSpan(maxLineSpan)
+                } else {
+                    GridItemSpan(1)
+                }
+            },
         ) { index ->
             val item = articles[index]
+            val hero = magazineHeroSpan(index)
 
             Box(Modifier.animateItem()) {
                 if (item == null) {
-                    PlaceholderMagazineCard(hero = false)
+                    PlaceholderMagazineCard(hero = hero)
                 } else {
                     MagazineCoverCard(
                         article = item,
-                        hero = false,
+                        hero = hero,
                         selected = selectedArticleKey == item.id,
                         dim = item.read && articleOptions.dim,
                         onSelect = { onSelect(item) },
