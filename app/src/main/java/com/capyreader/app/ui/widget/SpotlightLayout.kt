@@ -117,7 +117,7 @@ fun SpotlightLayout(
                 modifier = GlanceModifier.fillMaxSize()
             ) {
                 Image(
-                    provider = ImageProvider(R.drawable.capy_icon_small),
+                    provider = ImageProvider(R.drawable.mynews_small),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(textColor),
                     modifier = GlanceModifier
