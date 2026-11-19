@@ -49,6 +49,7 @@ import com.capyreader.app.ui.articles.reader.RestoreReadingPositionEffect
 import com.capyreader.app.ui.articles.reader.galleryItems
 import com.capyreader.app.ui.articles.reader.largestSource
 import com.capyreader.app.ui.articles.reader.rememberReaderStyle
+import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.ui.collectChangesWithCurrent
 import com.capyreader.app.ui.components.LocalSnackbarHost
 import com.capyreader.app.ui.components.rememberSaveableShareLink
@@ -210,6 +211,7 @@ fun ArticleReader(
 
     val showImages = rememberImageVisibility()
     val readerStyle = rememberReaderStyle(showImages = showImages)
+    val articleListLayout by appPreferences.articleListOptions.layout.collectChangesWithCurrent()
 
     CompositionLocalProvider(
         LocalReaderStyle provides readerStyle,
@@ -235,6 +237,7 @@ fun ArticleReader(
                 isAudioBuffering = isAudioBuffering,
                 onSelectAudio = onSelectAudio,
                 onPauseAudio = onPauseAudio,
+                showMagazineHero = articleListLayout == ArticleListLayout.MAGAZINE,
                 onElementPositioned = { index, coordinates -> anchors.register(index, coordinates) },
             )
         }

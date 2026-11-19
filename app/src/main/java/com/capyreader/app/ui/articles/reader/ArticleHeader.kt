@@ -32,6 +32,7 @@ fun ArticleHeader(
     article: Article,
     onOpenLink: () -> Unit,
     modifier: Modifier = Modifier,
+    showFeedName: Boolean = true,
 ) {
     val context = LocalContext.current
     val formats = LocalTimeFormats.current
@@ -67,7 +68,7 @@ fun ArticleHeader(
             style = bylineTextStyle,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        if (!showPlaceholderTitle) {
+        if (showFeedName && !showPlaceholderTitle) {
             Text(
                 text = feedName,
                 style = bylineTextStyle,

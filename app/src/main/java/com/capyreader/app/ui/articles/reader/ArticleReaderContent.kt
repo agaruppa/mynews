@@ -17,10 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.capyreader.app.R
 import com.capyreader.app.common.AudioEnclosure
+import com.capyreader.app.ui.articles.displayFeedName
 import com.jocmp.capy.Article
 import com.jocmp.mallet.LinearArticle
 
@@ -38,16 +40,29 @@ fun ArticleReaderContent(
     onSelectAudio: (audio: AudioEnclosure) -> Unit,
     onPauseAudio: () -> Unit,
     modifier: Modifier = Modifier,
+    showMagazineHero: Boolean = false,
     onElementPositioned: (index: Int, coordinates: LayoutCoordinates) -> Unit = { _, _ -> },
 ) {
     val readerStyle = LocalReaderStyle.current
     val audioEnclosures = article.enclosures.filter { it.type.startsWith("audio/") }
+    val context = LocalContext.current
+    // Magazine mode opens the article on its cover, taken from the same URL the card shows.
+    // Only then is the hero's source name the single place the feed is named.
+    val magazineHeroURL = article.imageURL.takeIf { showMagazineHero }
 
     SelectionContainer {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxWidth(),
     ) {
+        if (magazineHeroURL != null) {
+            MagazineHero(
+                imageURL = magazineHeroURL,
+                feedName = article.displayFeedName(context),
+                modifier = Modifier.widthIn(max = MAX_READER_WIDTH),
+            )
+        }
+
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
@@ -58,6 +73,7 @@ fun ArticleReaderContent(
             ArticleHeader(
                 article = article,
                 onOpenLink = onOpenExternalLink,
+                showFeedName = magazineHeroURL == null,
             )
 
             audioEnclosures.forEach { enclosure ->
