@@ -351,4 +351,46 @@
     <string name="mark_read_position_toolbar">Панель инструментов</string>
     <string name="mark_read_position_floating_action_button">Плавающая кнопка действия</string>
     <string name="mark_all_read_button_position">Положение кнопки «Отметить всё прочитанным»</string>
+    <string name="feed_action_unsubscribe_error">Ошибка при отписке от ленты</string>
+    <string name="settings_last_refreshed">Последнее обновление</string>
+    <string name="magazine_layout_label">Журнальный вид</string>
+    <string name="magazine_layout_subtitle">Мозаика обложек вместо списка. На карточках — изображение, источник и время.</string>
+    <string name="magazine_layout_keywords">журнальный вид обложки карточки мозаика</string>
+    <string name="article_list_row_swipe_share">Поделиться статьёй</string>
+    <string name="article_list_sort_newest">Новые</string>
+    <string name="article_list_sort_oldest">Старые</string>
+    <string name="settings_section_layout">Макет</string>
+    <string name="settings_section_content">Содержимое</string>
+    <string name="settings_section_e_ink">E Ink</string>
+    <string name="settings_section_storage">Хранилище</string>
+    <string name="settings_reduce_motion_title">Уменьшить анимацию</string>
+    <string name="settings_reduce_motion_subtitle">Пропускать переходы и эффекты движения</string>
+    <string name="settings_e_ink_tap_to_page_title">Перелистывание касанием</string>
+    <string name="settings_e_ink_tap_to_page_subtitle">Коснитесь левого или правого края статьи, чтобы вернуться на страницу назад или перейти вперёд</string>
+    <string name="settings_e_ink_scrollbar_title">Полоса прокрутки для E Ink</string>
+    <string name="settings_e_ink_scrollbar_subtitle">Показывать более широкую полосу прокрутки в списке статей</string>
+    <string name="reader_tap_zone_previous">Прокрутить вверх</string>
+    <string name="reader_tap_zone_next">Прокрутить вниз</string>
+    <string name="settings_e_ink_page_turn_keys_title">Кнопки перелистывания</string>
+    <string name="settings_e_ink_page_turn_keys_subtitle">Клавиши громкости, внешние перелистыватели и Page Up/Down перелистывают страницы статьи</string>
+    <string name="settings_e_ink_keep_screen_on_title">Не выключать экран</string>
+    <string name="settings_e_ink_keep_screen_on_subtitle">Не давать экрану выключаться во время чтения статьи</string>
+    <string name="settings_search_placeholder">Поиск по настройкам</string>
+    <string name="settings_search_no_results">Нет результатов</string>
+    <string name="search_no_results">Ничего не найдено</string>
+    <string name="feed_nav_drawer_open">Открыть панель навигации</string>
+    <string name="badge_style_count">Число</string>
+    <string name="badge_style_dot">Точка</string>
+    <string name="badge_style_hide">Скрыть</string>
+    <string name="reader_play_video">Воспроизвести видео</string>
+    <string name="reader_video_enter_fullscreen">Открыть на весь экран</string>
+    <string name="reader_video_exit_fullscreen">Выйти из полноэкранного режима</string>
+    <string name="reader_play_audio">Воспроизвести аудио</string>
+    <string name="reader_article_truncated">Статья слишком длинная, чтобы показать её полностью.</string>
+    <string name="reader_open_in_browser">Открыть в браузере</string>
+    <string name="account_source_miniflux" translatable="false">Miniflux</string>
+    <string name="add_account_miniflux_subtitle" translatable="false">miniflux.app</string>
+    <string name="font_option_inter" translatable="false">Inter</string>
+    <string name="font_option_jost" translatable="false">Jost</string>
+    <string name="font_option_literata" translatable="false">Literata</string>
 </resources>
