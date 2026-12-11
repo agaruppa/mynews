@@ -272,8 +272,6 @@ fun MarkReadOnScrollRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
             title = stringResource(R.string.settings_mark_read_on_scroll),
         )
     }
-
-    MarkReadOnOpenRow(viewModel)
 }
 
 /**

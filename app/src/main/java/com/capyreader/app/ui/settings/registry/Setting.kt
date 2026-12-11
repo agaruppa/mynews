@@ -64,4 +64,5 @@ enum class Setting {
     CRASH_REPORTING,
     CRASH_LOGS,
     TEST_NOTIFICATION,
+    MARK_READ_ON_OPEN,
 }

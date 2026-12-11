@@ -101,6 +101,7 @@ object SettingsRegistry {
                         Setting.LIST_SWIPE_UP,
                         Setting.BACK_ACTION,
                         Setting.MARK_READ_ON_SCROLL,
+                        Setting.MARK_READ_ON_OPEN,
                     ),
                 ),
                 SettingsSection(
@@ -241,6 +242,7 @@ object SettingsRegistry {
             Setting.LIST_SWIPE_UP -> R.string.settings_gestures_list_swipe_up
             Setting.BACK_ACTION -> R.string.settings_gestures_list_back_navigation_action
             Setting.MARK_READ_ON_SCROLL -> R.string.settings_mark_read_on_scroll
+            Setting.MARK_READ_ON_OPEN -> R.string.settings_mark_read_on_open
             Setting.CONFIRM_MARK_ALL_READ -> R.string.settings_confirm_mark_all_read
             Setting.AFTER_READ_ALL -> R.string.after_read_all_behavior_label
             Setting.MARK_ALL_READ_POSITION -> R.string.mark_all_read_button_position
@@ -303,6 +305,11 @@ object SettingsRegistry {
             )
             Setting.ARTICLE_LIST_JOURNAL_LIMIT -> listOf(
                 R.string.article_list_journal_limit_none,
+            )
+            Setting.MARK_READ_ON_OPEN -> listOf(
+                R.string.mark_read_on_open_immediately,
+                R.string.mark_read_on_open_after_scroll,
+                R.string.mark_read_on_open_manual,
             )
             Setting.MARK_ALL_READ_POSITION -> listOf(
                 R.string.mark_read_position_toolbar,

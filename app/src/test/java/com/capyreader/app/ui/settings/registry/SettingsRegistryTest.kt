@@ -1,6 +1,9 @@
 package com.capyreader.app.ui.settings.registry
 
+import android.content.res.Configuration
+import com.capyreader.app.R
 import com.capyreader.app.ui.settings.panels.SettingsPanel
+import java.util.Locale
 import com.jocmp.capy.accounts.Source
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,6 +109,31 @@ class SettingsRegistryTest {
         val settings = SettingsRegistry.search("filters", feedbin, resolve).map { it.setting }
 
         assertFalse(settings.contains(Setting.FILTERS))
+    }
+
+    @Test
+    fun `list scroll and article opening are independently placed and searchable in both locales`() {
+        val readingSettings = listOf(Setting.MARK_READ_ON_SCROLL, Setting.MARK_READ_ON_OPEN)
+        assertEquals(readingSettings, articleListSettings(local).filter(readingSettings::contains))
+
+        val app = RuntimeEnvironment.getApplication()
+        val russian = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag("ru")) }
+        )
+        val enTitle = resolve(R.string.settings_mark_read_on_open)
+        val ruTitle = russian.getString(R.string.settings_mark_read_on_open)
+        assertTrue("Russian label must not fall back to English", enTitle != ruTitle)
+
+        for (strings in listOf(resolve, { id: Int -> russian.getString(id) })) {
+            for (setting in readingSettings) {
+                val titleId = requireNotNull(SettingsRegistry.title(setting, Source.LOCAL))
+                val results = SettingsRegistry.search(strings(titleId), local, strings)
+                assertTrue(results.any { it.setting == setting && it.panel == SettingsPanel.ArticleList })
+                assertFalse(results.any { it.setting in readingSettings && it.setting != setting })
+            }
+            val afterEnd = SettingsRegistry.search(strings(R.string.mark_read_on_open_after_scroll), local, strings)
+            assertTrue(afterEnd.any { it.setting == Setting.MARK_READ_ON_OPEN })
+        }
     }
 
     private fun accountSettings(environment: SettingsEnvironment) =

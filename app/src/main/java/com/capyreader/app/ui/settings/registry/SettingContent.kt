@@ -33,6 +33,7 @@ import com.capyreader.app.ui.settings.panels.MagazineLayoutRow
 import com.capyreader.app.ui.settings.panels.MarkdownExportFolderRow
 import com.capyreader.app.ui.settings.panels.MarkdownExportStarredRow
 import com.capyreader.app.ui.settings.panels.MarkAllReadPositionRow
+import com.capyreader.app.ui.settings.panels.MarkReadOnOpenRow
 import com.capyreader.app.ui.settings.panels.MarkReadOnScrollRow
 import com.capyreader.app.ui.settings.panels.OPMLExportRow
 import com.capyreader.app.ui.settings.panels.OPMLImportRow
@@ -95,6 +96,7 @@ fun SettingContent(
         Setting.LIST_SWIPE_UP -> ListSwipeUpRow()
         Setting.BACK_ACTION -> BackActionRow()
         Setting.MARK_READ_ON_SCROLL -> MarkReadOnScrollRow()
+        Setting.MARK_READ_ON_OPEN -> MarkReadOnOpenRow()
         Setting.CONFIRM_MARK_ALL_READ -> ConfirmMarkAllReadRow()
         Setting.AFTER_READ_ALL -> AfterReadAllRow()
         Setting.MARK_ALL_READ_POSITION -> MarkAllReadPositionRow()
