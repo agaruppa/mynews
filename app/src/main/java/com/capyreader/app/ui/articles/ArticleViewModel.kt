@@ -38,8 +38,13 @@ import com.jocmp.capy.translation.TranslationBudget
 import com.jocmp.capy.translation.TranslationError
 import com.jocmp.capy.translation.TranslationRequest
 import com.jocmp.capy.translation.fragmentHash
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.capyreader.app.common.toast
+import com.capyreader.app.R
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -71,11 +76,21 @@ class ArticleViewModel(
     private val translationCoordinator: TranslationCoordinator = TranslationCoordinator(translationEngines),
 ) : AndroidViewModel(application) {
     private var fullContentJob: Job? = null
+    private val statusMutex = Mutex()
+    private var loadJob: Job? = null
+    private var neighborJob: Job? = null
+
 
     /** P10: normalize, then the alphabet, then the detector, then the engine's own policy. */
     private val languageGate = TranslationLanguageGate(detect = languageDetector::detect)
 
     private var currentArticleID: String? = null
+    // Identity alone is insufficient: an old fetch for A could finish after A → B → A.
+    private var readerVisit = 0L
+    private var fullContentRequest = 0L
+
+    private fun activeVisit(id: String, visit: Long): Boolean =
+        currentArticleID == id && readerVisit == visit
 
     var article by mutableStateOf<Article?>(null)
         private set
@@ -158,6 +173,9 @@ class ArticleViewModel(
             return
         }
         currentArticleID = articleID
+        val visit = ++readerVisit
+        val contentRequest = ++fullContentRequest
+        autoTranslatedID = null
         // Stamp the session cutoff before marking anything read, so this-session reads stay
         // pinned in the neighbor set (and the article we're opening can be navigated back to).
         articleCutoff.start()
@@ -166,27 +184,33 @@ class ArticleViewModel(
         blockedBySite = null
 
         resetTranslation()
+        fullContentJob?.cancel()
+        loadJob?.cancel()
+        neighborJob?.cancel()
 
-        viewModelScope.launchIO {
+        loadJob = viewModelScope.launchIO {
             val loaded = buildArticle(articleID) ?: return@launchIO
-            display(loaded)
+            if (!display(loaded, visit = visit, preserveStatus = false)) return@launchIO
 
             // Opening is not reading: the status moves only under the mode the owner picked.
             if (appPreferences.articleListOptions.markReadOnOpen.get() == MarkReadOnOpen.IMMEDIATELY) {
-                launchIO { markRead(articleID) }
+                withUIContext { if (activeVisit(articleID, visit)) enqueueStatus(articleID, read = true) }
             }
 
             if (loaded.fullContent == Article.FullContentState.LOADING) {
                 // The translation waits for the fetch: [fetchFullContent] runs it once the whole
                 // article is on screen, or over the feed text when the fetch fails.
-                fullContentJob?.cancel()
-                fullContentJob = viewModelScope.launchIO { fetchFullContent(loaded) }
-            } else if (!maybeShowCachedTranslation(current = loaded, target = targetLanguage())) {
-                maybeAutoTranslate(articleID)
+                withUIContext {
+                    if (activeVisit(articleID, visit) && fullContentRequest == contentRequest) {
+                        fullContentJob = viewModelScope.launchIO { fetchFullContent(loaded, visit, contentRequest) }
+                    }
+                }
+            } else if (!maybeShowCachedTranslation(current = loaded, target = targetLanguage(), visit = visit)) {
+                withUIContext { if (activeVisit(articleID, visit)) maybeAutoTranslate(articleID) }
             }
         }
 
-        viewModelScope.launchIO {
+        neighborJob = viewModelScope.launchIO {
             val filter = appPreferences.filter.get()
             val (previous, next) = account.neighbors(
                 filter = filter,
@@ -195,8 +219,12 @@ class ArticleViewModel(
                 articleID = articleID,
                 query = searchQuery,
             )
-            previousArticleID = previous
-            nextArticleID = next
+            withUIContext {
+                if (activeVisit(articleID, visit)) {
+                    previousArticleID = previous
+                    nextArticleID = next
+                }
+            }
         }
     }
 
@@ -212,58 +240,113 @@ class ArticleViewModel(
             return
         }
 
-        article = current.copy(read = true)
-        viewModelScope.launchIO { markRead(current.id) }
+        enqueueStatus(current.id, read = true)
     }
 
     fun toggleArticleRead() {
         val current = article ?: return
-
-        viewModelScope.launch {
-            if (current.read) markUnread(current.id) else markRead(current.id)
-        }
-
-        article = current.copy(read = !current.read)
+        enqueueStatus(current.id, read = !current.read)
     }
 
     fun toggleArticleStar() {
         val current = article ?: return
+        enqueueStatus(current.id, starred = !current.starred)
+    }
 
+    // Called on Main; acquire the mutex in submission order. Preserve newer optimistic intents
+    // while an older operation completes, and only reconcile the affected field and article.
+    private val pendingStatus = mutableMapOf<Pair<String, Boolean>, Long>()
+    private val lastConfirmedStatus = mutableMapOf<Pair<String, Boolean>, Boolean>()
+    private var statusSequence = 0L
+
+    private fun enqueueStatus(id: String, read: Boolean? = null, starred: Boolean? = null) {
+        if (currentArticleID != id || article?.id != id) return
+        val key = id to (read != null)
+        val desired = read ?: starred ?: return
+        val current = article ?: return
+        lastConfirmedStatus.getOrPut(key) { if (read != null) current.read else current.starred }
+        val sequence = ++statusSequence
+        pendingStatus[key] = sequence
+        article = article?.let { it.copy(read = read ?: it.read, starred = starred ?: it.starred) }
         viewModelScope.launch {
-            if (current.starred) removeStar(current.id) else addStar(current.id)
+            statusMutex.withLock {
+                val result = when {
+                    read == true -> account.markRead(id)
+                    read == false -> account.markUnread(id)
+                    starred == true -> account.addStar(id)
+                    else -> account.removeStar(id)
+                }
+                if (result.isSuccess) lastConfirmedStatus[key] = desired
+                else application.toast(R.string.article_status_write_failed)
+                if (pendingStatus[key] == sequence) {
+                    if (result.isFailure) {
+                        val actual = try {
+                            withContext(Dispatchers.IO) { account.findArticle(id) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val current = article
+                        if (current?.id == id && currentArticleID == id && pendingStatus[key] == sequence) {
+                            val previous = lastConfirmedStatus[key]
+                            val verified = if (read != null) actual?.read ?: previous else actual?.starred ?: previous
+                            if (verified != null) {
+                                article = if (read != null) current.copy(read = verified)
+                                else current.copy(starred = verified)
+                            }
+                        }
+                    }
+                    if (pendingStatus[key] == sequence) {
+                        pendingStatus.remove(key)
+                        lastConfirmedStatus.remove(key)
+                    }
+                }
+                if (result.isSuccess && read == true && pendingStatus[key] == null) {
+                    notificationHelper.dismissNotifications(listOf(id))
+                }
+            }
         }
-
-        article = current.copy(starred = !current.starred)
     }
 
     fun fetchFullContentAsync(target: Article? = article) {
         target ?: return
+        if (currentArticleID != target.id || article?.id != target.id) return
 
         userRequestedFullContent = true
-
         resetTranslation()
+        fullContentJob?.cancel()
+        val visit = readerVisit
+        val request = ++fullContentRequest
+        val loading = article!!.copy(fullContent = Article.FullContentState.LOADING)
+        article = loading
 
-        viewModelScope.launchIO {
+        fullContentJob = viewModelScope.launchIO {
             if (enableStickyFullContent && !account.isFullContentEnabled(feedID = target.feedID)) {
                 account.enableStickyContent(target.feedID)
             }
-
-            article = target.copy(fullContent = Article.FullContentState.LOADING)
-            article?.let { fetchFullContent(it) }
+            fetchFullContent(loading, visit, request)
         }
     }
 
     fun resetFullContent() {
         val current = article ?: return
+        if (currentArticleID != current.id) return
+        fullContentJob?.cancel()
+        resetTranslation()
+        val visit = readerVisit
+        val request = ++fullContentRequest
 
         viewModelScope.launchIO {
             display(
                 current.copy(
                     content = current.defaultContent,
                     fullContent = Article.FullContentState.NONE
-                )
+                ),
+                visit = visit,
+                request = request,
+                onDisplayed = { contentRevision++ },
             )
-            contentRevision++
         }
 
         if (enableStickyFullContent) {
@@ -317,6 +400,9 @@ class ArticleViewModel(
      */
     fun translateAsync(auto: Boolean = false) {
         val current = article ?: return
+        val visit = readerVisit
+        if (!activeVisit(current.id, visit)) return
+        val target = targetLanguage()
 
         val running = translationJob?.takeIf { it.isActive }
 
@@ -333,7 +419,6 @@ class ArticleViewModel(
         val generation = ++translationGeneration
 
         translationJob = viewModelScope.launchIO {
-            val target = targetLanguage()
 
             // Nothing picked to translate onto: no request is built, and a tap says why instead of
             // doing nothing.
@@ -379,7 +464,7 @@ class ArticleViewModel(
 
             // The whole article first — the feed's excerpt is what leaves a translated title over
             // an original body — and the excerpt only when the fetch has already failed.
-            val source = articleForTranslation(current)
+            val source = articleForTranslation(current, visit, generation, target)
             val fromExcerpt = source.fullContent != Article.FullContentState.LOADED
 
             // "All articles" drops the same-language check: an article already in the target
@@ -424,7 +509,7 @@ class ArticleViewModel(
                 return@launchIO
             }
 
-            originalArticle = source
+            withUIContextIfCurrent(generation) { originalArticle = source }
 
             withUIContextIfCurrent(generation) {
                 translationState = TranslationUiState.TRANSLATING(0, 1)
@@ -448,17 +533,22 @@ class ArticleViewModel(
             val result = outcome.result
 
             if (result.translated > 0) {
-                display(
+                val published = display(
                     source.copy(
                         title = result.title,
                         content = result.html,
-                    )
+                    ),
+                    generation = generation,
+                    visit = visit,
+                    language = target,
                 )
+                if (!published) return@launchIO
             }
 
             val failure = result.error
 
             withUIContextIfCurrent(generation) {
+                if (!activeVisit(current.id, visit) || targetLanguage() != target) return@withUIContextIfCurrent
                 // 3B: whose work the reader is looking at. Cleared by the next pass, so a manual
                 // "Retry" takes the strip away and the answer decides whether it comes back.
                 translationNotice = if (outcome.standsIn) {
@@ -517,10 +607,12 @@ class ArticleViewModel(
         val original = originalArticle ?: return
 
         translationJob?.cancel()
+        val generation = ++translationGeneration
+        val visit = readerVisit
 
         viewModelScope.launchIO {
-            display(original)
-            withUIContext {
+            display(original, generation, visit = visit)
+            withUIContextIfCurrent(generation) {
                 translationState = TranslationUiState.NONE
                 translationNotice = null
             }
@@ -558,6 +650,7 @@ class ArticleViewModel(
      * silently.
      */
     private fun maybeAutoTranslate(articleID: String) {
+        if (currentArticleID != articleID || article?.id != articleID) return
         if (article?.fullContent == Article.FullContentState.LOADING) return
         if (appPreferences.translationTrigger.get() != TranslationTrigger.ON_OPEN) return
         if (autoTranslatedID == articleID) return
@@ -579,11 +672,19 @@ class ArticleViewModel(
      * true when the whole article was covered — the pass promised that article and nothing is left
      * to do; a partly covered article is shown as far as it goes and the caller carries on.
      */
-    private suspend fun maybeShowCachedTranslation(current: Article, target: String): Boolean {
+    private suspend fun maybeShowCachedTranslation(
+        current: Article,
+        target: String,
+        visit: Long,
+        request: Long? = null,
+    ): Boolean {
         if (!translationEnabled) return false
         if (target.isBlank()) return false
         if (current.content.isBlank()) return false
 
+        val generation = withUIContext {
+            translationGeneration.takeIf { activeVisit(current.id, visit) && targetLanguage() == target }
+        } ?: return false
         val segments = HtmlSegments.parse(html = current.content, title = current.title)
 
         if (segments.segments.isEmpty()) return false
@@ -606,21 +707,22 @@ class ArticleViewModel(
         val merged = segments.merge(translations)
         val complete = translations.size == segments.segments.size
 
-        originalArticle = current
-        display(current.copy(title = merged.title, content = merged.html))
-
-        translationState = if (complete) {
-            TranslationUiState.TRANSLATED
-        } else {
-            TranslationUiState.TRANSLATED_PARTIAL(fromExcerpt = false)
-        }
-
-        if (complete) {
-            // A complete cached translation is the whole job: an engine has nothing to add.
-            autoTranslatedID = current.id
-        }
-
-        return complete
+        return display(
+            current.copy(title = merged.title, content = merged.html),
+            generation = generation,
+            visit = visit,
+            request = request,
+            language = target,
+            onDisplayed = {
+                originalArticle = current
+                translationState = if (complete) {
+                    TranslationUiState.TRANSLATED
+                } else {
+                    TranslationUiState.TRANSLATED_PARTIAL(fromExcerpt = false)
+                }
+                if (complete) autoTranslatedID = current.id
+            },
+        ) && complete
     }
 
     private fun resetTranslation() {
@@ -643,12 +745,32 @@ class ArticleViewModel(
      */
     private fun targetLanguage(): String = appPreferences.translationTargetLanguage.get()
 
-    private suspend fun display(article: Article) {
+    private suspend fun display(
+        article: Article,
+        generation: Long? = null,
+        visit: Long,
+        request: Long? = null,
+        language: String? = null,
+        preserveStatus: Boolean = true,
+        onDisplayed: () -> Unit = {},
+    ): Boolean {
         val flattened = withContext(Dispatchers.Default) { article.flatten() }
-
-        Snapshot.withMutableSnapshot {
-            this.article = article
-            this.flattenedArticle = flattened
+        return withUIContext {
+            if (!activeVisit(article.id, visit) ||
+                (request != null && request != fullContentRequest) ||
+                (generation != null && generation != translationGeneration) ||
+                (language != null && language != targetLanguage())
+            ) return@withUIContext false
+            val current = this@ArticleViewModel.article
+            Snapshot.withMutableSnapshot {
+                this@ArticleViewModel.article = if (current?.id == article.id) article.copy(
+                    read = if (preserveStatus || pendingStatus.containsKey(article.id to true)) current.read else article.read,
+                    starred = if (preserveStatus || pendingStatus.containsKey(article.id to false)) current.starred else article.starred,
+                ) else article
+                this@ArticleViewModel.flattenedArticle = flattened
+            }
+            onDisplayed()
+            true
         }
     }
 
@@ -686,7 +808,9 @@ class ArticleViewModel(
      * A fetch already in flight is awaited rather than repeated, and a page that already failed is
      * not asked for again on every press of the button.
      */
-    private suspend fun articleForTranslation(current: Article): Article {
+    private suspend fun articleForTranslation(
+        current: Article, visit: Long, generation: Long, target: String,
+    ): Article {
         if (current.fullContent == Article.FullContentState.LOADING) {
             fullContentJob?.join()
 
@@ -703,7 +827,7 @@ class ArticleViewModel(
                     fullContent = Article.FullContentState.LOADED,
                 )
 
-                display(full)
+                display(full, generation = generation, visit = visit, language = target)
 
                 full
             },
@@ -722,91 +846,47 @@ class ArticleViewModel(
         )
     }
 
-    private suspend fun fetchFullContent(article: Article) {
+    private suspend fun fetchFullContent(article: Article, visit: Long, request: Long) {
         account.fetchFullContent(article).fold(
             onSuccess = { value ->
-                if (this.article?.id == article.id) {
-                    blockedBySite = null
-
-                    val body = richerContent(
-                        feedContent = article.defaultContent,
-                        extractedContent = value,
-                    )
-
-                    display(
-                        article.copy(
-                            content = body,
-                            fullContent = Article.FullContentState.LOADED
-                        )
-                    )
-
-                    if (userRequestedFullContent) {
-                        contentRevision++
-                    }
-
-                    val full = article.copy(
-                        content = body,
-                        fullContent = Article.FullContentState.LOADED,
-                    )
-
-                    if (!maybeShowCachedTranslation(current = full, target = targetLanguage())) {
-                        maybeAutoTranslate(article.id)
+                val full = article.copy(
+                    content = richerContent(feedContent = article.defaultContent, extractedContent = value),
+                    fullContent = Article.FullContentState.LOADED,
+                )
+                if (!display(full, visit = visit, request = request, onDisplayed = {
+                        blockedBySite = null
+                        if (userRequestedFullContent) contentRevision++
+                    })) return
+                if (!maybeShowCachedTranslation(full, targetLanguage(), visit, request)) {
+                    withUIContext {
+                        if (activeVisit(article.id, visit) && request == fullContentRequest) {
+                            maybeAutoTranslate(article.id)
+                        }
                     }
                 }
             },
-            onFailure = {
-                if (this.article?.id != article.id) return
+            onFailure = { error ->
                 val excerpt = article.copy(
                     content = article.defaultContent,
-                    fullContent = Article.FullContentState.ERROR
+                    fullContent = Article.FullContentState.ERROR,
                 )
-                display(excerpt)
-
+                if (!display(excerpt, visit = visit, request = request, onDisplayed = {
+                        blockedBySite = error as? ArticleContent.BlockedBySite
+                        if (blockedBySite == null) context.showFullContentErrorToast(error)
+                    })) return
                 CapyLog.warn(
                     "full_content",
-                    mapOf(
-                        "error_type" to it::class.simpleName,
-                        "error_message" to it.message
-                    )
+                    mapOf("error_type" to error::class.simpleName, "error_message" to error.message),
                 )
-
-                viewModelScope.launchUI {
-                    val blocked = it as? ArticleContent.BlockedBySite
-
-                    // B: the site refused the page — the reader draws the notice in the body
-                    // instead of a toast, and only that notice.
-                    blockedBySite = blocked
-
-                    if (blocked == null) {
-                        context.showFullContentErrorToast(it)
+                if (!maybeShowCachedTranslation(excerpt, targetLanguage(), visit, request)) {
+                    withUIContext {
+                        if (activeVisit(article.id, visit) && request == fullContentRequest) {
+                            maybeAutoTranslate(article.id)
+                        }
                     }
                 }
-
-                // No full text: show what the background pass already translated for the feed's
-                // text, and only then ask an engine. The cache key is the excerpt, so the pass's
-                // work would otherwise be paid for twice, from an article that never loads.
-                if (!maybeShowCachedTranslation(current = excerpt, target = targetLanguage())) {
-                    maybeAutoTranslate(article.id)
-                }
-            }
+            },
         )
-    }
-
-    private suspend fun markRead(articleID: String) {
-        account.markRead(articleID)
-        notificationHelper.dismissNotifications(listOf(articleID))
-    }
-
-    private suspend fun markUnread(articleID: String) {
-        account.markUnread(articleID)
-    }
-
-    private fun addStar(articleID: String) {
-        viewModelScope.launchIO { account.addStar(articleID) }
-    }
-
-    private suspend fun removeStar(articleID: String) {
-        account.removeStar(articleID)
     }
 
     override fun onCleared() {

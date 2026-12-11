@@ -23,6 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -139,23 +143,43 @@ fun ArticleReader(
 
     val anchors = remember(scrollState) { AnchorRegistry(scrollState) }
 
-    RestoreReadingPositionEffect(
+    val isRestored = RestoreReadingPositionEffect(
         articleID = article.id,
         anchors = anchors,
         scrollState = scrollState,
     )
 
-    LaunchedEffect(openAtEnd) {
-        if (!openAtEnd) {
+    // Keep the initial intent after ArticleView clears its one-shot openAtEnd signal.
+    var openedAtEnd by remember(article.id) { mutableStateOf(openAtEnd) }
+    var userProgress by remember(article.id, flattened) { mutableStateOf(false) }
+    val recordUserProgress by rememberUpdatedState { userProgress = true }
+    val clearUserProgress by rememberUpdatedState { userProgress = false }
+    val userScroll = remember(article.id) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && consumed.y < 0f) recordUserProgress()
+                return Offset.Zero
+            }
+        }
+    }
+
+    val currentOpenAtEnd by rememberUpdatedState(openAtEnd)
+    LaunchedEffect(article.id, openAtEnd) {
+        if (openAtEnd) openedAtEnd = true
+    }
+
+    LaunchedEffect(article.id, openedAtEnd) {
+        if (!openedAtEnd) {
             return@LaunchedEffect
         }
 
+        clearUserProgress()
         onOpenedAtEnd()
 
         var pinnedEnd = 0
 
         snapshotFlow { scrollState.maxValue }.collect { end ->
-            if (scrollState.value >= pinnedEnd) {
+            if (end != Int.MAX_VALUE && !userProgress && scrollState.value >= pinnedEnd) {
                 scrollState.scrollTo(end)
                 pinnedEnd = end
             }
@@ -164,14 +188,22 @@ fun ArticleReader(
 
     val currentOnReadThrough by rememberUpdatedState(onReadThrough)
 
-    // "Read through" = the end of the article is on screen, or the article is shorter than the
-    // viewport (nothing to scroll). Reported once per article, never on open.
-    LaunchedEffect(article.id) {
-        var reported = false
-
-        snapshotFlow { scrollState.value to scrollState.maxValue }
-            .collect { (value, max) ->
-                if (!reported && (max == 0 || value >= (max * 0.9f).toInt())) {
+    // Only report a real end after layout. Short articles count when fully laid out;
+    // do not count an excerpt while the full article is loading.
+    var laidOut by remember(article.id, flattened) { mutableStateOf(false) }
+    var reported by remember(article.id) { mutableStateOf(false) }
+    LaunchedEffect(article.id, flattened, article.fullContent) {
+        snapshotFlow {
+            shouldReportReadThrough(
+                value = scrollState.value,
+                max = scrollState.maxValue,
+                laidOut = laidOut && scrollState.viewportSize > 0,
+                contentReady = flattened != null && article.fullContent != Article.FullContentState.LOADING,
+                initiallyProgrammatic = currentOpenAtEnd || openedAtEnd || isRestored,
+                userProgress = userProgress,
+            )
+        }.collect { shouldReport ->
+                if (!reported && shouldReport) {
                     reported = true
                     currentOnReadThrough()
                 }
@@ -194,6 +226,7 @@ fun ArticleReader(
         ReaderActions(
             onLinkClick = { url, elementIndex ->
                 scope.launch {
+                    if (elementIndex != null) clearUserProgress()
                     val scrolled = elementIndex != null && anchors.scrollTo(elementIndex)
 
                     if (!scrolled) {
@@ -242,9 +275,12 @@ fun ArticleReader(
             onHideToolbars = onHideToolbars,
             onToggleToolbars = onToggleToolbars,
             onTurnPastArticle = onTurnPastArticle,
+            onUserPageForward = recordUserProgress,
             onContentPositioned = {
                 anchors.contentCoordinates = it
+                laidOut = true
             },
+            userScroll = userScroll,
         ) {
             ArticleReaderContent(
                 article = article,
@@ -293,6 +329,8 @@ private fun ScrollableArticle(
     onToggleToolbars: () -> Unit,
     onTurnPastArticle: (PageDirection) -> Unit,
     onContentPositioned: (coordinates: androidx.compose.ui.layout.LayoutCoordinates) -> Unit,
+    userScroll: NestedScrollConnection,
+    onUserPageForward: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     PageTurnGestures(
@@ -302,6 +340,7 @@ private fun ScrollableArticle(
         onHideToolbars = onHideToolbars,
         onToggleToolbars = onToggleToolbars,
         onTurnPastArticle = onTurnPastArticle,
+        onUserPageForward = onUserPageForward,
     ) {
         BoxWithConstraints {
             val pageHeight = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -310,6 +349,7 @@ private fun ScrollableArticle(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(userScroll)
                         .verticalScroll(scrollState)
                         .onGloballyPositioned { coordinates ->
                             onContentPositioned(coordinates)

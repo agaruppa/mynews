@@ -201,7 +201,7 @@ fun ArticleView(
                                 },
                                 openAtEnd = targetArticle.id == openAtEnd,
                                 onOpenedAtEnd = { openAtEnd = null },
-                                onReadThrough = onReadThrough,
+                                onReadThrough = { if (targetArticle.id == article.id) onReadThrough() },
                                 onSelectMedia = onSelectMedia,
                                 onFullscreenVideo = onFullscreenVideo,
                                 onSelectAudio = onSelectAudio,

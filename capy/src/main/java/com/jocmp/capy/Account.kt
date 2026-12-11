@@ -44,8 +44,7 @@ import com.jocmp.feedfinder.DefaultFeedFinder
 import com.jocmp.feedfinder.FeedFinder
 import com.jocmp.minifluxclient.Miniflux
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -392,18 +391,14 @@ data class Account(
         return articleRecords.find(articleID = articleID)?.copy(enclosures = enclosures)
     }
 
-    suspend fun addStar(articleID: String): Result<Unit> {
-        articleRecords.addStar(articleID = articleID)
-        queueStatus(articleID, SyncStatus.Key.STARRED, flag = true)
-
-        return Result.success(Unit)
+    suspend fun addStar(articleID: String): Result<Unit> = statusTransaction {
+        articleRecords.addStar(articleID)
+        queueStatus(articleID, SyncStatus.Key.STARRED, true)
     }
 
-    suspend fun removeStar(articleID: String): Result<Unit> {
-        articleRecords.removeStar(articleID = articleID)
-        queueStatus(articleID, SyncStatus.Key.STARRED, flag = false)
-
-        return Result.success(Unit)
+    suspend fun removeStar(articleID: String): Result<Unit> = statusTransaction {
+        articleRecords.removeStar(articleID)
+        queueStatus(articleID, SyncStatus.Key.STARRED, false)
     }
 
     suspend fun addSavedSearch(articleID: String, savedSearchID: String): Result<Unit> {
@@ -553,79 +548,41 @@ data class Account(
         feedQuotaRecords.recompute()
     }
 
-    suspend fun markAllRead(articleIDs: List<String>, batchSize: Int = 500): Result<Unit> {
-        val touchedFeeds = withIOContext {
-            val changedIDs = articleIDs.chunked(batchSize).map { batchIDs ->
-                async {
-                    val changesetIDs = articleRecords.filterUnreadStatuses(batchIDs)
-
-                    articleRecords.markAllRead(changesetIDs)
-                    queueStatuses(changesetIDs, SyncStatus.Key.READ, flag = true)
-
-                    changesetIDs
+    // Read flags do not affect quota ranks. Keep every batch in the same transaction,
+    // but bound SQL parameter counts. Never swallow a failed status or queue write.
+    suspend fun markAllRead(articleIDs: List<String>, batchSize: Int = 500): Result<Unit> =
+        statusTransaction {
+            require(batchSize > 0)
+            articleIDs.distinct().chunked(batchSize.coerceAtMost(500)).forEach { ids ->
+                val changed = articleRecords.filterUnreadStatuses(ids)
+                if (changed.isNotEmpty()) {
+                    database.articlesQueries.markRead(articleIDs = changed, read = true, lastReadAt = nowUTC().toEpochSecond())
+                    changed.forEach { queueStatus(it, SyncStatus.Key.READ, true) }
                 }
-            }.awaitAll().flatten()
-
-            if (changedIDs.isEmpty()) {
-                emptyList()
-            } else {
-                database.articlesQueries
-                    .feedIDsForArticles(changedIDs)
-                    .executeAsList()
-                    .mapNotNull { it.feed_id }
             }
         }
 
-        // One recompute per call, not one per article, and only for the feeds that actually moved:
-        // ranks are partitioned by feed, so nothing outside them can change. A bulk "mark all read"
-        // is an explicit, rare action, so it keeps the pass; a single read does not (see markRead).
-        feedQuotaRecords.recomputeFeeds(touchedFeeds)
+    suspend fun markRead(articleID: String): Result<Unit> = markAllRead(listOf(articleID))
 
-        return Result.success(Unit)
+    suspend fun markUnread(articleID: String): Result<Unit> = statusTransaction {
+        articleRecords.markUnread(articleID)
+        queueStatus(articleID, SyncStatus.Key.READ, false)
     }
 
-    /**
-     * Marks a single article read. This is the hot path - it runs on every open of the reader - so
-     * it only writes the status, and nothing else.
-     *
-     * No quota pass here, on purpose: a rank is the position of an article inside its feed's day,
-     * ordered by `published_at` and `id`, and starred articles are left out. None of those change
-     * when a read flag flips, so re-ranking on a read would recompute a value that cannot move -
-     * which is exactly what used to cost 1.1 s on 10k articles and 9.6 s on 30k. Ranks are still
-     * refreshed where they can actually change: on refresh, on a day change, and on a quota change.
-     *
-     * An article that is already read returns before any write at all.
-     */
-    suspend fun markRead(articleID: String): Result<Unit> {
-        withIOContext {
-            val changesetIDs = articleRecords.filterUnreadStatuses(listOf(articleID))
-
-            if (changesetIDs.isEmpty()) return@withIOContext
-
-            articleRecords.markAllRead(changesetIDs)
-            queueStatuses(changesetIDs, SyncStatus.Key.READ, flag = true)
+    private suspend fun statusTransaction(block: () -> Unit): Result<Unit> = withIOContext {
+        try {
+            database.transaction { block() }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-
-        return Result.success(Unit)
-    }
-
-    suspend fun markUnread(articleID: String): Result<Unit> {
-        withIOContext {
-            articleRecords.markUnread(articleID = articleID)
-            queueStatus(articleID, SyncStatus.Key.READ, flag = false)
-        }
-
-        return Result.success(Unit)
     }
 
     private fun queueStatus(articleID: String, key: SyncStatus.Key, flag: Boolean) {
         if (source == Source.LOCAL) return
-        syncStatusRecords.insertStatus(articleID = articleID, key = key, flag = flag)
-    }
-
-    private fun queueStatuses(articleIDs: List<String>, key: SyncStatus.Key, flag: Boolean) {
-        if (source == Source.LOCAL || articleIDs.isEmpty()) return
-        syncStatusRecords.insertStatuses(articleIDs = articleIDs, key = key, flag = flag)
+        database.articleSyncStatusQueries.insertStatus(articleID = articleID, key = key.raw, flag = flag)
     }
 
     suspend fun fetchFullContent(article: Article): Result<String> {

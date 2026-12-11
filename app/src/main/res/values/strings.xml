@@ -632,4 +632,5 @@
     <string name="archive_keep_180_days">180 days</string>
     <string name="archive_keep_year">A year</string>
     <string name="archive_keep_never">Never</string>
+    <string name="article_status_write_failed">Could not save article status. Please try again.</string>
 </resources>

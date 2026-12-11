@@ -40,6 +40,7 @@ fun PageTurnGestures(
     onHideToolbars: () -> Unit,
     onToggleToolbars: () -> Unit,
     onTurnPastArticle: (PageDirection) -> Unit,
+    onUserPageForward: () -> Unit,
     appPreferences: AppPreferences = koinInject(),
     content: @Composable () -> Unit,
 ) {
@@ -51,6 +52,7 @@ fun PageTurnGestures(
     val currentOnHideToolbars by rememberUpdatedState(onHideToolbars)
     val currentEnableTaps by rememberUpdatedState(enableTaps)
     val currentOnTurnPastArticle by rememberUpdatedState(onTurnPastArticle)
+    val currentOnUserPageForward by rememberUpdatedState(onUserPageForward)
     val scope = rememberCoroutineScope()
     val keys = LocalPageTurnKeys.current
 
@@ -92,6 +94,9 @@ fun PageTurnGestures(
             scope.launch {
                 val moved = scrollPage(direction)
 
+                if (moved && direction == PageDirection.FORWARD) {
+                    currentOnUserPageForward()
+                }
                 if (!moved) {
                     currentOnTurnPastArticle(direction)
                 }

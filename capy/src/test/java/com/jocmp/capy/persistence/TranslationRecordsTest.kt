@@ -3,7 +3,14 @@ package com.jocmp.capy.persistence
 import com.jocmp.capy.InMemoryDatabaseProvider
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.fixtures.ArticleFixture
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -17,6 +24,36 @@ class TranslationRecordsTest {
     fun setup() {
         database = InMemoryDatabaseProvider.build("777")
         records = TranslationRecords(database)
+    }
+
+    @OptIn(FlowPreview::class)
+    @Test
+    fun cacheFlowEmitsEqualTimestampUpdatesAndOlderRowDeletes() = runBlocking {
+        val cache = Channel<Pair<Long, Map<String, String>>>(Channel.UNLIMITED)
+        val collector = launch {
+            records.cacheVersion().debounce(30).collect { version ->
+                cache.send(version to records.findByHashes(listOf("new", "equal", "old"), "ru", "llm"))
+            }
+        }
+        suspend fun next() = withTimeout(5_000) { cache.receive() }
+        suspend fun write(hash: String, value: String, stamp: Long) =
+            records.upsert(hash, "ru", "article", value, "llm", createdAt = stamp)
+
+        try {
+            assertEquals(0L to emptyMap<String, String>(), next())
+            write("new", "Первый", 100)
+            assertEquals(100L to mapOf("new" to "Первый"), next())
+            write("equal", "Второй", 100)
+            assertEquals(100L to mapOf("new" to "Первый", "equal" to "Второй"), next())
+            write("new", "Исправлено", 100)
+            assertEquals(100L to mapOf("new" to "Исправлено", "equal" to "Второй"), next())
+            write("old", "Устаревший", 10)
+            assertEquals(100L to mapOf("new" to "Исправлено", "equal" to "Второй", "old" to "Устаревший"), next())
+            assertEquals(1L, records.deleteOlderThan(50))
+            assertEquals(100L to mapOf("new" to "Исправлено", "equal" to "Второй"), next())
+        } finally {
+            collector.cancelAndJoin()
+        }
     }
 
     @Test

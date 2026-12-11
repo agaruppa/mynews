@@ -15,7 +15,7 @@ fun RestoreReadingPositionEffect(
     articleID: String,
     anchors: AnchorRegistry,
     scrollState: ScrollState,
-) {
+): Boolean {
     val saved = rememberSaveable(
         articleID,
         saver = readingPositionSaver(anchors),
@@ -30,6 +30,7 @@ fun RestoreReadingPositionEffect(
             .takeWhile { !scrollState.isScrollInProgress }
             .collect { anchors.restore(position) }
     }
+    return saved.position != null
 }
 
 private fun readingPositionSaver(anchors: AnchorRegistry) =

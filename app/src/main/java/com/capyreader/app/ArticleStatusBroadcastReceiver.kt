@@ -25,8 +25,7 @@ class ArticleStatusBroadcastReceiver : BroadcastReceiver(), KoinComponent {
                         handler.dismissNotification(articleID)
 
                     ACTION_MARK_AS_READ -> {
-                        handler.markAsRead(articleID)
-                        handler.dismissNotification(articleID)
+                        if (handler.markAsRead(articleID).isSuccess) handler.dismissNotification(articleID)
                     }
                 }
             } finally {
@@ -43,9 +42,7 @@ class ArticleStatusBroadcastReceiver : BroadcastReceiver(), KoinComponent {
             notificationHelper.dismissNotifications(listOf(articleID))
         }
 
-        suspend fun markAsRead(articleID: String) {
-            account.markRead(articleID)
-        }
+        suspend fun markAsRead(articleID: String) = account.markRead(articleID)
     }
 
     companion object {

@@ -41,22 +41,28 @@ fun ArticleActions(
 ) {
     val labelsActions = LocalLabelsActions.current
     val markdownExport = rememberMarkdownExportActions()
+    val readActionLabel = stringResource(
+        if (article.read) R.string.article_view_mark_as_unread else R.string.article_view_mark_as_read
+    )
+    val starActionLabel = stringResource(
+        if (article.starred) R.string.article_view_unstar else R.string.article_view_star
+    )
     val (isStyleSheetOpen, setStyleSheetOpen) = rememberSaveable { mutableStateOf(false) }
 
     ToolbarTooltip(
-        message = stringResource(R.string.article_view_mark_as_read)
+        message = readActionLabel
     ) {
         IconButton(
             onClick = { onToggleRead() },
         ) {
             Icon(
                 readIcon(article),
-                contentDescription = stringResource(R.string.article_view_mark_as_read)
+                contentDescription = readActionLabel
             )
         }
     }
     ToolbarTooltip(
-        message = stringResource(R.string.article_view_star)
+        message = starActionLabel
     ) {
         IconButton(
             onClick = { onToggleStar() },
@@ -64,7 +70,7 @@ fun ArticleActions(
             ) {
             Icon(
                 starredIcon(article),
-                contentDescription = stringResource(R.string.article_view_star)
+                contentDescription = starActionLabel
             )
         }
     }

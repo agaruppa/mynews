@@ -773,7 +773,10 @@ class ArticleScreenViewModel(
                 ignoreQuota = _quotaBypass.value,
             )
 
-            account.markAllRead(articleIDs)
+            if (account.markAllRead(articleIDs).isFailure) {
+                withUIContext { application.toast(R.string.article_status_write_failed) }
+                return@launchIO
+            }
 
             launchIO {
                 notificationHelper.dismissNotifications(articleIDs)
@@ -1066,7 +1069,10 @@ class ArticleScreenViewModel(
                 mapOf("count" to articleIDs.size)
             )
 
-            account.markAllRead(articleIDs)
+            if (account.markAllRead(articleIDs).isFailure) {
+                withUIContext { application.toast(R.string.article_status_write_failed) }
+                return@launchIO
+            }
 
             launchIO {
                 notificationHelper.dismissNotifications(articleIDs)
@@ -1193,21 +1199,21 @@ class ArticleScreenViewModel(
 
     private fun addStar(articleID: String) {
         viewModelScope.launchIO {
-            account.addStar(articleID)
+            if (account.addStar(articleID).isFailure) withUIContext { application.toast(R.string.article_status_write_failed) }
         }
     }
 
     private suspend fun removeStar(articleID: String) {
-        account.removeStar(articleID)
+        if (account.removeStar(articleID).isFailure) withUIContext { application.toast(R.string.article_status_write_failed) }
     }
 
     private suspend fun markRead(articleID: String) {
-        account.markRead(articleID)
-        notificationHelper.dismissNotifications(listOf(articleID))
+        if (account.markRead(articleID).isSuccess) notificationHelper.dismissNotifications(listOf(articleID))
+        else withUIContext { application.toast(R.string.article_status_write_failed) }
     }
 
     private suspend fun markUnread(articleID: String) {
-        account.markUnread(articleID)
+        if (account.markUnread(articleID).isFailure) withUIContext { application.toast(R.string.article_status_write_failed) }
     }
 
     private fun resetToDefaultFilter() {

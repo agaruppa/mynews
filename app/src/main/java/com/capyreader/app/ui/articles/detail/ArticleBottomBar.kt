@@ -65,6 +65,12 @@ fun ArticleBottomBar(
     onSelectNext: () -> Unit,
 ) {
     val markdownExport = rememberMarkdownExportActions()
+    val readActionLabel = stringResource(
+        if (article.read) R.string.article_view_mark_as_unread else R.string.article_view_mark_as_read
+    )
+    val starActionLabel = stringResource(
+        if (article.starred) R.string.article_view_unstar else R.string.article_view_star
+    )
 
     Box(
         modifier = Modifier
@@ -91,12 +97,12 @@ fun ArticleBottomBar(
                 onToggleRead?.let { toggleRead ->
                     ToolbarTooltip(
                         positioning = TooltipAnchorPosition.Above,
-                        message = stringResource(R.string.article_view_mark_as_read)
+                        message = readActionLabel
                     ) {
                         IconButton(onClick = { toggleRead() }) {
                             Icon(
                                 if (article.read) Icons.Outlined.FiberManualRecord else Icons.Rounded.FiberManualRecord,
-                                contentDescription = stringResource(R.string.article_view_mark_as_read),
+                                contentDescription = readActionLabel,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -104,12 +110,12 @@ fun ArticleBottomBar(
                 }
                 ToolbarTooltip(
                     positioning = TooltipAnchorPosition.Above,
-                    message = stringResource(R.string.article_view_star)
+                    message = starActionLabel
                 ) {
                     IconButton(onClick = { onToggleStar() }) {
                         Icon(
                             if (article.starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = stringResource(R.string.article_view_star),
+                            contentDescription = starActionLabel,
                             modifier = Modifier.size(24.dp)
                         )
                     }
