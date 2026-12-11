@@ -1,6 +1,7 @@
 package com.capyreader.app.ui.articles.detail
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -157,8 +158,18 @@ fun ArticleReader(
     val userScroll = remember(article.id) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && consumed.y < 0f) recordUserProgress()
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f) recordUserProgress()
                 return Offset.Zero
+            }
+        }
+    }
+
+    // Observe the vertical scroller's own gesture source as well. An outer nested-scroll
+    // parent may consume a drag or Compose may report no consumed delta at the boundary.
+    LaunchedEffect(article.id, flattened, scrollState) {
+        scrollState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start || interaction is DragInteraction.Stop) {
+                recordUserProgress()
             }
         }
     }
@@ -194,10 +205,12 @@ fun ArticleReader(
     var reported by remember(article.id) { mutableStateOf(false) }
     LaunchedEffect(article.id, flattened, article.fullContent) {
         snapshotFlow {
+            val max = scrollState.maxValue
+            val hasMeasuredScrollRange = max > 0 && max != Int.MAX_VALUE
             shouldReportReadThrough(
                 value = scrollState.value,
-                max = scrollState.maxValue,
-                laidOut = laidOut && scrollState.viewportSize > 0,
+                max = max,
+                laidOut = scrollState.viewportSize > 0 && (laidOut || hasMeasuredScrollRange),
                 contentReady = flattened != null && article.fullContent != Article.FullContentState.LOADING,
                 initiallyProgrammatic = currentOpenAtEnd || openedAtEnd || isRestored,
                 userProgress = userProgress,
