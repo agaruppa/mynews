@@ -1,0 +1,51 @@
+on:
+  push:
+    tags:
+      - "*"
+      - "!*-nightly"
+
+name: Create Release
+
+concurrency:
+  group: production
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Create Release
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Build APK
+        env:
+          ENCODED_GOOGLE_SERVICES: ${{ secrets.ENCODED_GOOGLE_SERVICES }}
+          ENCODED_RELEASE_KEYSTORE: ${{ secrets.ENCODED_RELEASE_KEYSTORE }}
+          PROP_KEY_ALIAS: ${{ secrets.PROP_KEY_ALIAS }}
+          PROP_KEY_PASSWORD: ${{ secrets.PROP_KEY_PASSWORD }}
+          PROP_STORE_PASSWORD: ${{ secrets.PROP_STORE_PASSWORD }}
+        run: make deploy-github-release
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            app/build/outputs/apk/free/release/app-free-release.apk

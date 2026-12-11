@@ -1,0 +1,14 @@
+CREATE TABLE articles(
+  id TEXT NOT NULL PRIMARY KEY,
+  feed_id TEXT REFERENCES feeds(id),
+  title TEXT,
+  author TEXT,
+  content_html TEXT,
+  extracted_content_url TEXT,
+  url TEXT,
+  summary TEXT,
+  image_url TEXT,
+  published_at INTEGER
+);
+
+CREATE UNIQUE INDEX articles_external_id_feed_id_index ON articles(id, feed_id);

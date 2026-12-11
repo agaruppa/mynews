@@ -1,0 +1,11 @@
+CREATE TABLE translation_segments (
+  source_hash TEXT NOT NULL,
+  target_language TEXT NOT NULL,
+  article_id TEXT NOT NULL,
+  translated_html TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (source_hash, target_language)
+);
+
+CREATE INDEX translation_segments_article_id ON translation_segments(article_id);

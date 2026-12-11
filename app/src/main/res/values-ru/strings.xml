@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_mark_read_on_scroll">Отметить как прочитанное при прокрутке</string>
+    <string name="settings_mark_read_on_open">Отмечать прочитанным при открытии статьи</string>
+    <string name="mark_read_on_open_immediately">Сразу при открытии</string>
+    <string name="mark_read_on_open_after_scroll">После прочтения до конца</string>
+    <string name="mark_read_on_open_manual">Только вручную</string>
+    <string name="mark_read_position_toolbar">Панель инструментов</string>
+    <string name="mark_read_position_floating_action_button">Плавающая кнопка действия</string>
+</resources>

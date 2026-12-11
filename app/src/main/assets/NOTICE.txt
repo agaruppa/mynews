@@ -1,0 +1,26 @@
+My News
+=======
+
+This product is a modified version of Capy Reader.
+
+Upstream project: Capy Reader
+Upstream source:  https://github.com/jocmp/capyreader
+Upstream author:  jocmp
+Based on version: 2026.11.1217
+License:          GNU General Public License v3.0
+
+Modifications were made in 2026 and are published in this repository:
+rebranding (name, icon, widget and navigation artwork), complete Russian
+localisation, a folders management screen in Settings, magazine-style
+presentation of article lists, removal of upstream marketing links from the
+About screen, image saving path changed to Pictures/My News, and renaming of
+the exported crash log file. See the commit history for details.
+
+My News is not affiliated with or endorsed by the author of Capy Reader.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the LICENSE file for the full text.

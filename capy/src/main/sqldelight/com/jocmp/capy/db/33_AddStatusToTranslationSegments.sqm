@@ -1,0 +1,9 @@
+-- Why a cached block holds the text it holds. A block already in the target language and a block
+-- an engine cannot translate at all used to leave no trace in the cache: every pass detected the
+-- language again and knocked on the engine again, and the pass never got any shorter. The row now
+-- says which of the three it is: OK (a real translation), SAME_LANGUAGE (the text is already in the
+-- target language, so it is the block itself) or UNSUPPORTED (this engine cannot translate it).
+--
+-- A row written before this column is a translation a pass really paid for, so the whole old cache
+-- reads as OK — no stored answer is thrown away and nothing is re-translated.
+ALTER TABLE translation_segments ADD COLUMN status TEXT NOT NULL DEFAULT 'OK';

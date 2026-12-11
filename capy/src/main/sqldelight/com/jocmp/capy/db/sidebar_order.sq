@@ -1,0 +1,19 @@
+all:
+SELECT item_key, position
+FROM sidebar_order
+ORDER BY position;
+
+upsert:
+INSERT INTO sidebar_order(
+    item_key,
+    position
+)
+VALUES (
+    :itemKey,
+    :position
+)
+ON CONFLICT(item_key) DO UPDATE SET position = excluded.position;
+
+deleteByKeys:
+DELETE FROM sidebar_order
+WHERE item_key IN :itemKeys;

@@ -1,0 +1,187 @@
+package com.capyreader.app.notifications
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.capyreader.app.ArticleStatusBroadcastReceiver
+import com.capyreader.app.MainActivity
+import com.capyreader.app.OpenArticleInBrowserActivity
+import com.capyreader.app.R
+import com.capyreader.app.ui.DeepLink
+import com.jocmp.capy.Account
+import com.jocmp.capy.ArticleNotification
+import com.jocmp.capy.logging.CapyLog
+import java.time.ZonedDateTime
+
+class NotificationHelper(
+    private val account: Account,
+    private val applicationContext: Context,
+) {
+    suspend fun notify(since: ZonedDateTime) {
+        createChannel()
+
+        dismissStaleNotifications()
+
+        val notifications = account.createNotifications(since = since)
+
+        if (notifications.isEmpty()) {
+            return
+        }
+
+        sendGroupNotification()
+
+        notifications.forEach {
+            sendNotification(it)
+        }
+    }
+
+    suspend fun dismissNotifications(ids: List<String>) {
+        account.dismissNotifications(ids)
+
+        ids.forEach {
+            notificationManager.cancel(it.hashCode())
+        }
+
+        if (activeNotifications.isEmpty() || account.countActiveNotifications() == 0L) {
+            notificationManager.cancel(Notifications.FEED_UPDATE_GROUP_NOTIFICATION_ID)
+        }
+    }
+
+    private fun sendNotification(notification: ArticleNotification) {
+        val clearNotificationIntent = PendingIntent.getBroadcast(
+            applicationContext,
+            notification.id,
+            dismissNotificationIntent(notification.articleID, context = applicationContext),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val markReadIntent = PendingIntent.getBroadcast(
+            applicationContext,
+            notification.id,
+            markReadIntent(notification.articleID, context = applicationContext),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(
+            applicationContext,
+            Notifications.FEED_UPDATE.channelID
+        )
+            .setContentText(notification.title)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(notification.title)
+            )
+            .setSmallIcon(R.drawable.mynews_small)
+            .setGroup(ARTICLE_REFRESH_GROUP)
+            .setSubText(notification.feedTitle)
+            .setContentInfo(notification.title)
+            .setAutoCancel(true)
+            .setDeleteIntent(clearNotificationIntent)
+            .setContentIntent(notification.contentIntent(applicationContext))
+            .addAction(
+                R.drawable.icon_circle_filled,
+                applicationContext.getString(R.string.notification_mark_as_read_action),
+                markReadIntent,
+            )
+
+        NotificationManagerCompat.from(applicationContext)
+            .tryNotify(notification.id, builder.build())
+    }
+
+    private fun sendGroupNotification() {
+        val builder = NotificationCompat.Builder(
+            applicationContext,
+            Notifications.FEED_UPDATE.channelID
+        )
+            .setSmallIcon(R.drawable.mynews_small)
+            .setGroup(ARTICLE_REFRESH_GROUP)
+            .setGroupSummary(true)
+
+        NotificationManagerCompat.from(applicationContext)
+            .tryNotify(Notifications.FEED_UPDATE_GROUP_NOTIFICATION_ID, builder.build())
+    }
+
+    private fun createChannel() {
+        val name = applicationContext.getString(R.string.notifications_channel_title_feed_update)
+        val channel = NotificationChannel(
+            Notifications.FEED_UPDATE.channelID,
+            name,
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+
+        notificationManager.createNotificationChannel(channel)
+    }
+
+    private suspend fun dismissStaleNotifications() {
+        if (activeNotifications.isEmpty()) {
+            account.dismissStaleNotifications()
+        }
+    }
+
+    private val activeNotifications
+        get() = notificationManager.activeNotifications
+
+    private val notificationManager
+        get() = NotificationManagerCompat.from(applicationContext)
+
+    companion object {
+        const val ARTICLE_ID_KEY = "article_id"
+
+        private const val ARTICLE_REFRESH_GROUP = "article_refresh"
+
+        fun dismissNotificationIntent(articleID: String, context: Context): Intent {
+            return Intent(context, ArticleStatusBroadcastReceiver::class.java).apply {
+                action = ArticleStatusBroadcastReceiver.ACTION_DISMISS_NOTIFICATION
+                putExtra(ArticleStatusBroadcastReceiver.ARTICLE_ID, articleID)
+            }
+        }
+
+        fun markReadIntent(articleID: String, context: Context): Intent {
+            return Intent(context, ArticleStatusBroadcastReceiver::class.java).apply {
+                action = ArticleStatusBroadcastReceiver.ACTION_MARK_AS_READ
+                putExtra(ArticleStatusBroadcastReceiver.ARTICLE_ID, articleID)
+            }
+        }
+    }
+}
+
+private fun NotificationManagerCompat.tryNotify(id: Int, notification: Notification) {
+    try {
+        notify(id, notification)
+    } catch (e: SecurityException) {
+        CapyLog.error("notification_helper", e)
+    }
+}
+
+private fun ArticleNotification.contentIntent(context: Context): PendingIntent {
+    val notifyIntent = if (openInBrowser && !url.isNullOrBlank()) {
+        // Feeds flagged "open in browser" route through the activity that opens the link. Opening
+        // does not change the read status: that stays on the notification's own action button.
+        Intent(context, OpenArticleInBrowserActivity::class.java).apply {
+            putExtra(NotificationHelper.ARTICLE_ID_KEY, articleID)
+            putExtra(OpenArticleInBrowserActivity.ARTICLE_URL_KEY, url)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+    } else {
+        Intent(
+            Intent.ACTION_VIEW,
+            DeepLink.articleUri(articleID = articleID, feedID = feedID),
+            context,
+            MainActivity::class.java,
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+    }
+
+    return PendingIntent.getActivity(
+        context,
+        id,
+        notifyIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+}

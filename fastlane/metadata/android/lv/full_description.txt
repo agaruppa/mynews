@@ -1,0 +1,13 @@
+Kā norāda nosaukums, Capy Reader ir mazs RSS lasītājs, kas vērš uzmanību uz lietošanas ērtumu un vienkāršību.
+
+Dažas no iespējām:
+
+• vienādošana ar Feedbin, FreshRSS vai tieši ierīcē;
+• sekošana izlasītajiem un atzīmētajiem rakstiem;
+• rakstu meklēšana;
+• rakstu virsrakstu logrīks;
+• paziņojumi;
+• visa (pilna) raksta satura rādīšana;
+• tumšais izskats;
+• lielu ekrānu atbalsts;
+• saglabāto ziņu plūsmu ievietošana un izgūšana.

@@ -1,0 +1,3 @@
+-- The list keys its title reload on the cache version, and the cache prunes by age. Both read
+-- `created_at`, which had no index: every prune batch and every version read scanned the table.
+CREATE INDEX translation_segments_created_at ON translation_segments(created_at);

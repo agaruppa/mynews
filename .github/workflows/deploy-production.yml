@@ -1,0 +1,42 @@
+name: Deploy Production
+
+on: workflow_dispatch
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RELEASE_SSH_KEY }}
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Configure Git user
+        run: |
+          git config user.name "jocmp"
+          git config user.email "9521010+jocmp@users.noreply.github.com"
+      - name: Bump version
+        run: make bump-release-production
+      - name: Deploy App to Production
+        env:
+          ENCODED_GOOGLE_PLAY_CREDENTIALS: ${{ secrets.ENCODED_GOOGLE_PLAY_CREDENTIALS }}
+          ENCODED_GOOGLE_SERVICES: ${{ secrets.ENCODED_GOOGLE_SERVICES }}
+          ENCODED_RELEASE_KEYSTORE: ${{ secrets.ENCODED_RELEASE_KEYSTORE }}
+          PROP_KEY_ALIAS: ${{ secrets.PROP_KEY_ALIAS }}
+          PROP_KEY_PASSWORD: ${{ secrets.PROP_KEY_PASSWORD }}
+          PROP_STORE_PASSWORD: ${{ secrets.PROP_STORE_PASSWORD }}
+        run: make deploy-production
+      - name: Sync versioning to Main
+        run: git push --follow-tags

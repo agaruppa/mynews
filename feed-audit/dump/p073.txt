@@ -1,0 +1,6 @@
+https://www.linux.org.ru/news/arch/18427665
+23 ноября организация Manjaro Project e.V. выпустила Manjaro 27.0 (кодовое имя Caldonia) с ядром Linux 7.3, GNOME 51.1, KDE Plasma 6.8.2 и Xfce 4.20. Релиз стал первым крупным обновлением после отделения от Manjaro GmbH. Все сборки перешли на единый Pamac GTK 4 и Менеджер настроек Qt 6, а Xfce остался единственной официальной редакцией на X11. Ядро по умолчанию Linux 7.3.4, что на момент написания новости отстает от CachyOS, где используется 7.3.5. Кроме основных рабочих окружений (KDE, XFCE, Gnome), обновились альтернативные: Cinnamon 6.8, COSMIC Epoch 1.11.0, LXQt 2.5.0. С учётом сказанного выше, при использовании KDE обновляться следует из сеанса Plasma (Wayland) либо из виртуальной консоли (например, Ctrl+Alt+F3). Обновиться можно так: pamac update --dry-run
+sudo pacman -Syy manjaro-keyring archlinux-keyring
+pamac update
+sudo pacman -Syu
+ Скачать КДЕ-дистрибутив можно с yandex CDN. Manjaro Linux — это дистрибутив Linux на базе Arch Linux с моделью непрерывных обновлений (rolling release), ориентированный на удобство установки и повседневной работы. >>> Релиз Manjaro 27.0 Caldonia: GNOME 51.1, Plasma 6.8.2 и Xfce 4.20

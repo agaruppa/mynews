@@ -1,0 +1,3 @@
+ALTER TABLE feeds ADD COLUMN daily_quota INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE articles ADD COLUMN quota_rank INTEGER;
+CREATE INDEX articles_feed_id_published_at_index ON articles(feed_id, published_at);

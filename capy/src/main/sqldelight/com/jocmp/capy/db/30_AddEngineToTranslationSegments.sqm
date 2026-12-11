@@ -1,0 +1,38 @@
+-- The cache key gains the engine: an on-device translation and a chat-model translation of the same
+-- block are two different answers, and before this the second overwrote the first. The column
+-- `engine` itself becomes the key's engine part, so its old descriptive values (`mlkit:en>ru`,
+-- `llm:model`) are folded into the engine they name.
+CREATE TABLE translation_segments_new (
+  source_hash TEXT NOT NULL,
+  target_language TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  article_id TEXT NOT NULL,
+  translated_html TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (source_hash, target_language, engine)
+);
+
+INSERT INTO translation_segments_new(
+  source_hash,
+  target_language,
+  engine,
+  article_id,
+  translated_html,
+  created_at
+)
+SELECT
+  source_hash,
+  target_language,
+  CASE WHEN engine LIKE 'mlkit%' THEN 'mlkit' ELSE 'llm' END,
+  article_id,
+  translated_html,
+  created_at
+FROM translation_segments;
+
+DROP INDEX translation_segments_article_id;
+
+DROP TABLE translation_segments;
+
+ALTER TABLE translation_segments_new RENAME TO translation_segments;
+
+CREATE INDEX translation_segments_article_id ON translation_segments(article_id);
