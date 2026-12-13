@@ -1,1 +1,1 @@
-A smallish RSS reader
+Magazine-style RSS reader with an illustrated article layout

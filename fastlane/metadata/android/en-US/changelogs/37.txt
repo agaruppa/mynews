@@ -1,0 +1,3 @@
+Independent list-scroll and reader read settings: the article list and the reader page are configured separately.
+Folders screen in Settings: feed counts, create a folder with feeds, rename, delete with confirmation.
+About screen with licence, notice and what's new.
