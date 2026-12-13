@@ -92,7 +92,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            // Builds from a clean checkout (F-Droid, CI) carry no signing material:
+            // fall back to an unsigned release instead of failing. Machines with
+            // secrets.properties / release.keystore keep the signed build.
+            if (signingConfigs.getByName("release").storeFile?.exists() == true) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
