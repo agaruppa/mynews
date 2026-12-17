@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.30] - 2026-12-17
+
+### Fixed
+
+- Article list: the empty space under the last card is gone. The list keeps only
+  the bottom padding of the navigation bar; the extra tail spacer (120 dp) is
+  removed from the journal, the plain list and the magazine grid (8 dp left where
+  a tail item is part of the layout).
+- Refresh speed: a local account now fetches up to 8 feeds at a time instead of
+  4, and the HTTP client gives up sooner — 10 s to connect, 20 s to read or write
+  instead of a flat 30 s — so one slow feed no longer holds the pull-to-refresh.
+- Sidebar counters: the "All articles" number was counted by an SQL predicate
+  whose AND/OR precedence dropped every article that had been marked unread again
+  (`last_read_at` set). The predicate is now parenthesised explicitly: an unread
+  count counts every article with `read = 0`, and the total matches the sum of the
+  per-feed numbers.
+- Unread filter: articles read in the current session no longer stay in the list
+  as dimmed cards. The grace window (`last_read_at >= since`) is no longer applied
+  to a status list, so the "Unread" filter holds unread articles only; the reader's
+  next/previous neighbours keep the window so swiping back still works.
+
 ## [0.4.0] - 2026-11-20
 
 ### Added

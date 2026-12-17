@@ -136,7 +136,7 @@ fun ArticleList(
                         }
                     } else {
                         item {
-                            Spacer(Modifier.height(120.dp))
+                            Spacer(Modifier.height(8.dp))
                         }
                     }
                 }

@@ -465,7 +465,7 @@ internal class LocalAccountDelegate(
 
         private const val TAG = "local"
 
-        private const val MAX_CONCURRENT_FETCHES = 4
+        private const val MAX_CONCURRENT_FETCHES = 8
 
         private const val SECONDS_PER_DAY = 86_400L
     }

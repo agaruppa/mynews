@@ -32,7 +32,11 @@ LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
 JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt)))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -72,7 +76,11 @@ LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
 JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt)))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -96,7 +104,11 @@ LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
 JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt)))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -159,7 +171,13 @@ JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 JOIN articles AS anchor ON anchor.id = :articleID
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt))
+     OR (article_statuses.read = 1
+         AND article_statuses.last_read_at >= :lastReadAt))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -185,7 +203,13 @@ JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 JOIN articles AS anchor ON anchor.id = :articleID
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt))
+     OR (article_statuses.read = 1
+         AND article_statuses.last_read_at >= :lastReadAt))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -211,7 +235,13 @@ JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 JOIN articles AS anchor ON anchor.id = :articleID
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt))
+     OR (article_statuses.read = 1
+         AND article_statuses.last_read_at >= :lastReadAt))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -237,7 +267,13 @@ JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 JOIN articles AS anchor ON anchor.id = :articleID
 WHERE saved_search_id = :savedSearchID
-AND ((article_statuses.read = :read AND article_statuses.last_read_at IS NULL OR article_statuses.last_read_at >= :lastReadAt) OR :read IS NULL)
+AND (:read IS NULL
+     OR (article_statuses.read = :read
+         AND (article_statuses.read = 0
+              OR article_statuses.last_read_at IS NULL
+              OR article_statuses.last_read_at >= :lastReadAt))
+     OR (article_statuses.read = 1
+         AND article_statuses.last_read_at >= :lastReadAt))
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)

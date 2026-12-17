@@ -185,10 +185,6 @@ fun ArticleListJournal(
                     .padding(horizontal = 16.dp),
             )
         }
-
-        item {
-            Spacer(Modifier.height(120.dp))
-        }
     }
 }
 
