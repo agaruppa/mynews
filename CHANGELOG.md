@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.33] - 2026-12-17
+
+### Fixed
+
+- The list no longer jumps when a scroll marks an article read. The unread list
+  marks a row read the moment it passes the top of the screen, and the query
+  behind the list dropped it at once, so every card below moved up by one under
+  the reader's finger. Two things changed: the mark now starts from the position
+  the list opened at instead of -1, so nothing is marked until the reader really
+  scrolls at least one card further (`mark_read_on_scroll:baseline`), and a row
+  the scroll marked read stays in the open list, dimmed, until the next opening
+  of the list, a filter change or a pull-to-refresh
+  (`mark_read_on_scroll:held`, `mark_read_on_scroll:held:clear`). The journal
+  issue is a snapshot and already kept its rows; it now dims them too. The mark
+  itself, its range and the `mark_read_on_scroll:*` and
+  `scroll_high_water_mark:*` events are unchanged.
+
 ## [0.5.32] - 2026-12-17
 
 ### Changed

@@ -121,6 +121,8 @@ fun ArticleListJournal(
     perFeedLimit: Int = DefaultJournalPerFeedLimit,
     noteFilter: NoteFilterSettings = NoteFilterSettings(),
     dimReadArticles: Boolean = true,
+    /** The rows this scroll marked read: the issue is a snapshot, so it dims them itself. */
+    readArticleIDs: Set<String> = emptySet(),
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val account: Account = koinInject()
@@ -176,7 +178,7 @@ fun ArticleListJournal(
                 item = issueItems[row.article.id] ?: return@items,
                 index = index,
                 selected = selectedArticleKey == row.article.id,
-                dim = dimReadArticles && row.article.read,
+                dim = dimReadArticles && (row.article.read || row.article.id in readArticleIDs),
                 currentTime = currentTime,
                 onSelect = { onSelect(row.article) },
                 onMarkAllRead = onMarkAllRead,

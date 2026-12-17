@@ -328,6 +328,11 @@ fun ArticleScreen(
             viewModel.clearRefreshSkipReason()
         }
 
+        val heldArticles by viewModel.heldArticles.collectAsStateWithLifecycle()
+        val heldArticleIDs = remember(heldArticles) {
+            heldArticles.mapTo(HashSet(heldArticles.size)) { it.id }
+        }
+
         MarkReadOnScrollEffect(
             scrollState = scrollState,
             articles = articles,
@@ -778,6 +783,7 @@ fun ArticleScreen(
                                                         onMarkAllRead(range)
                                                     },
                                                     dimReadArticles = currentFilter.status != ArticleStatus.STARRED,
+                                                    readArticleIDs = heldArticleIDs,
                                                     contentPadding = PaddingValues(
                                                         bottom = innerPadding.calculateBottomPadding()
                                                     ),
@@ -1091,6 +1097,19 @@ private fun MarkReadOnScrollEffect(
                             "itemCount" to currentArticles.itemCount,
                         )
                     )
+                    // The mark starts from where the list opened, not from -1: a list that opens a
+                    // row below the top has that row on screen, and marking it at once used to
+                    // drop it out of the unread list and move everything up. The reader has to
+                    // scroll at least one card further before anything above the viewport counts.
+                    if (currentHighWaterMark < 0 && scrolledPastIndex > -1) {
+                        CapyLog.debug(
+                            "mark_read_on_scroll:baseline", mapOf(
+                                "scrolledPastIndex" to scrolledPastIndex,
+                            )
+                        )
+                        updateScrollHighWaterMark(scrolledPastIndex)
+                        return@collect
+                    }
                     // The mark only moves while the list is the surface being read: a watermark that
                     // grows in the background would silently skip articles that were never shown.
                     if (currentActive &&

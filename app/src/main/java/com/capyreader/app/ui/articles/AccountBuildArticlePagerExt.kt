@@ -15,6 +15,7 @@ fun Account.buildArticlePager(
     since: OffsetDateTime = OffsetDateTime.now(),
     ignoreQuota: Boolean = false,
     wholeHistory: Boolean = false,
+    held: () -> List<Article> = { emptyList() },
 ): Pager<Int, Article> {
     return Pager(
         config = PagingConfig(
@@ -22,13 +23,17 @@ fun Account.buildArticlePager(
             prefetchDistance = 10,
         ),
         pagingSourceFactory = {
-            ArticlePagerFactory(database).findArticles(
-                filter = filter,
-                query = query,
+            HeldArticlesPagingSource(
+                delegate = ArticlePagerFactory(database).findArticles(
+                    filter = filter,
+                    query = query,
+                    sortOrder = sortOrder,
+                    since = since,
+                    ignoreQuota = ignoreQuota,
+                    wholeHistory = wholeHistory,
+                ),
+                held = held,
                 sortOrder = sortOrder,
-                since = since,
-                ignoreQuota = ignoreQuota,
-                wholeHistory = wholeHistory,
             )
         }
     )

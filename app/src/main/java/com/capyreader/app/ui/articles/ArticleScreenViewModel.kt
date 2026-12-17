@@ -252,6 +252,16 @@ class ArticleScreenViewModel(
     val scrollHighWaterMark: Int
         get() = _scrollHighWaterMark
 
+    /**
+     * The articles this scroll already marked read, still drawn in the open list. The pager puts
+     * them back into the page the query returns (see [HeldArticlesPagingSource]), so a row that
+     * becomes read stays where it was — dimmed — instead of dropping out from under the reader.
+     * The next opening of the list, a filter change and a pull-to-refresh drop them.
+     */
+    private val _heldArticles = MutableStateFlow<List<Article>>(emptyList())
+
+    val heldArticles: StateFlow<List<Article>> = _heldArticles
+
     val markReadOnScrollEnabled: Boolean
         get() = appPreferences.articleListOptions.markReadOnScroll.get()
 
@@ -448,7 +458,20 @@ class ArticleScreenViewModel(
             since = key.since,
             ignoreQuota = key.quotaBypass,
             wholeHistory = showsWholeHistory(query = key.query, status = key.filter.status),
+            held = heldArticlesFor(key),
         ).flow
+    }
+
+    /**
+     * Only the unread list drops a row the moment it is marked read; every other list keeps it by
+     * itself, so holding there would only draw the same article twice.
+     */
+    private fun heldArticlesFor(key: ArticlePagerKey): () -> List<Article> {
+        if (key.filter.status != UNREAD) {
+            return { emptyList() }
+        }
+
+        return { _heldArticles.value }
     }
 
     /**
@@ -1034,6 +1057,24 @@ class ArticleScreenViewModel(
             mapOf("previous" to _scrollHighWaterMark)
         )
         _scrollHighWaterMark = -1
+        clearHeldArticles()
+    }
+
+    /**
+     * The list starts over — another feed, another filter, a pull-to-refresh — so the rows held in
+     * the open list go with it.
+     */
+    private fun clearHeldArticles() {
+        if (_heldArticles.value.isEmpty()) {
+            return
+        }
+
+        CapyLog.debug(
+            "mark_read_on_scroll:held:clear",
+            mapOf("held" to _heldArticles.value.size)
+        )
+
+        _heldArticles.value = emptyList()
     }
 
     fun markReadOnScroll(articleID: String) {
@@ -1074,10 +1115,45 @@ class ArticleScreenViewModel(
                 return@launchIO
             }
 
+            holdMarkedRead(articleIDs)
+
             launchIO {
                 notificationHelper.dismissNotifications(articleIDs)
             }
         }
+    }
+
+    /**
+     * Keeps the rows this scroll marked read in the open list: the article as it is drawn now —
+     * read, so the list dims it — in the list's own order. Capped, so a long scroll does not hold
+     * the whole archive in memory.
+     */
+    private suspend fun holdMarkedRead(articleIDs: List<String>) {
+        if (articleIDs.isEmpty() || latestFilter.status != UNREAD) {
+            return
+        }
+
+        val articles = articleIDs.mapNotNull { articleID ->
+            account.findArticle(articleID)?.copy(read = true)
+        }
+
+        if (articles.isEmpty()) {
+            return
+        }
+
+        val held = (_heldArticles.value + articles)
+            .distinctBy { it.id }
+            .takeLast(MAX_HELD_ARTICLES)
+
+        _heldArticles.value = held
+
+        CapyLog.debug(
+            "mark_read_on_scroll:held",
+            mapOf(
+                "added" to articles.size,
+                "held" to held.size,
+            )
+        )
     }
 
     fun dismissUnauthorizedMessage() {
@@ -1434,6 +1510,9 @@ private data class ListSession(
     val filter: ArticleFilter,
     val since: OffsetDateTime,
 )
+
+/** How many rows a single scroll may hold in the open list. */
+internal const val MAX_HELD_ARTICLES = 200
 
 /**
  * P14fix2: which lists look through the whole history rather than the issue of the last refresh.
