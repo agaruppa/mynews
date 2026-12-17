@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.31] - 2026-12-17
+
+### Changed
+
+- Background title translation, batched: a pass used to ask the engine for every
+  headline and every excerpt on its own — 108 headlines and 107 excerpts were
+  215 requests and about forty seconds on the phone. On the engines that take
+  more than one segment per request (Google and the chat model) the lines now
+  travel in batches of up to 20 lines and 1200 characters: the first line of a
+  batch goes in the title field, the rest as paragraphs of the body, and every
+  answer is written back into the cache under the hash of its own text, exactly
+  as a body segment always was. A batch whose answer does not come back in as
+  many parts as were sent is asked for line by line instead of being shifted
+  onto its neighbour. The on-device engine (ML Kit) translates one text per call
+  and has no batch entry point, so a pass on it still asks line by line.
+- Background title translation, headlines first: a pass used to take the
+  headline and the excerpt of an article together, so a pass that ran out of its
+  budget paid for the excerpts at the top of the list while headlines further
+  down were never asked for. The pass now walks the whole list for headlines
+  first and translates the excerpts afterwards, while the budget lasts. The
+  language decision taken for a row is kept between the two walks, so the
+  detector is not asked about the same words twice.
+- The `title_translation` journal line gained two counters: `batched` (lines
+  that travelled in a shared request) and `requests` (requests the pass made).
+
 ## [0.5.30] - 2026-12-17
 
 ### Fixed

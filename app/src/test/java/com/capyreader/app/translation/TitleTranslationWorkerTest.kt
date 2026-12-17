@@ -13,6 +13,7 @@ import com.jocmp.capy.logging.Logging
 import com.jocmp.capy.logging.StdErrLogging
 import com.jocmp.capy.persistence.TranslationRecords
 import com.jocmp.capy.translation.ArticleTranslator
+import com.jocmp.capy.translation.TitleBatch
 import com.jocmp.capy.translation.TranslationEngine
 import com.jocmp.capy.translation.TranslationError
 import com.jocmp.capy.translation.TranslationRequest
@@ -504,6 +505,75 @@ class TitleTranslationWorkerTest {
         assertTrue("nothing is sent", engine.requests.isEmpty())
     }
 
+    @Test
+    fun `headlines of a pass travel together on an engine that takes several segments`() = runTest {
+        val engine = BatchingEngine(GoogleGtxEngine.TAG)
+
+        val report = translator(
+            engine = engine,
+            hasKey = false,
+            titles = listOf("Hello", "World", "Again"),
+            summaries = listOf("A teaser", "Another teaser", "A third teaser"),
+        ).run()
+
+        assertEquals(3, report.titles)
+        assertEquals(3, report.summaries)
+        // One request for the three headlines and one for the three excerpts, not six.
+        assertEquals(2, engine.requests.size)
+        assertEquals("Hello", engine.requests.first().title)
+        assertTrue(
+            "the rest of the batch travels as paragraphs",
+            engine.requests.first().html == "<p>World</p><p>Again</p>",
+        )
+        assertTrue(journal.describe(), journal.has("batched=6"))
+    }
+
+    @Test
+    fun `a batch that does not come back in parts is asked for line by line`() = runTest {
+        val engine = BatchingEngine(GoogleGtxEngine.TAG, parts = false)
+
+        val report = translator(
+            engine = engine,
+            hasKey = false,
+            titles = listOf("Hello", "World", "Again"),
+        ).run()
+
+        // The shared request, then the three lines on their own.
+        assertEquals(4, engine.requests.size)
+        assertEquals(3, report.titles)
+    }
+
+    @Test
+    fun `every headline is translated before any excerpt`() = runTest {
+        val engine = RecordingEngine(TranslationEngineOption.MLKIT.id)
+
+        translator(
+            engine = engine,
+            hasKey = false,
+            titles = listOf("Hello", "World"),
+            summaries = listOf("First teaser", "Second teaser"),
+        ).run()
+
+        assertEquals(
+            listOf("Hello", "World", "First teaser", "Second teaser"),
+            engine.titles,
+        )
+    }
+
+    @Test
+    fun `the on-device engine keeps one line per request`() = runTest {
+        val engine = RecordingEngine(TranslationEngineOption.MLKIT.id)
+
+        translator(
+            engine = engine,
+            hasKey = false,
+            titles = listOf("Hello", "World"),
+        ).run()
+
+        assertEquals(2, engine.requests.size)
+        assertTrue("no line is packed into the body", engine.requests.all { it.html.isEmpty() })
+    }
+
     private fun translator(
         engine: TranslationEngine,
         hasKey: Boolean,
@@ -599,6 +669,44 @@ class TitleTranslationWorkerTest {
                 translated = if (error == null) 1 else 0,
                 total = 1,
                 error = error,
+            )
+        }
+    }
+
+    /**
+     * 0.5.31: an engine that answers a batch the way Google and the chat model do — one translated
+     * paragraph per line sent. With [parts] off it answers with no paragraphs at all, which is what
+     * the pass has to notice instead of reading the first line's answer as the second line's.
+     */
+    private class BatchingEngine(
+        private val tag: String,
+        private val parts: Boolean = true,
+    ) : TranslationEngine {
+        val requests = mutableListOf<TranslationRequest>()
+
+        override val engineTag: String = tag
+
+        override suspend fun translate(request: TranslationRequest): TranslationResult {
+            requests += request
+
+            val count = Regex("<p>").findAll(request.html).count()
+            val rest = if (count == 0) {
+                emptyList()
+            } else {
+                TitleBatch.parts(request.html, count).orEmpty()
+            }
+
+            val html = if (parts) {
+                rest.joinToString(separator = "") { line -> "<p>переведено: $line</p>" }
+            } else {
+                ""
+            }
+
+            return TranslationResult(
+                html = html,
+                title = "переведено: ${request.title}",
+                translated = 1 + rest.size,
+                total = 1 + rest.size,
             )
         }
     }

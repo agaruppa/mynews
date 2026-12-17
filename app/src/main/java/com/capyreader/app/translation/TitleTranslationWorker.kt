@@ -20,6 +20,7 @@ import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.persistence.TranslationRecords
 import com.jocmp.capy.translation.ArticleTranslator
+import com.jocmp.capy.translation.TitleBatch
 import com.jocmp.capy.translation.TranslationEngine
 import com.jocmp.capy.translation.TranslationError
 import com.jocmp.capy.translation.TranslationRequest
@@ -231,52 +232,116 @@ class TitleTranslator(
             return skipped(TitlePassOutcome.WAITING_MODEL)
         }
 
-        var titles = 0
-        var summaries = 0
-        var sameLanguage = 0
-        var cachedSame = 0
-        var cachedUnsupported = 0
-        var skippedByAlphabet = 0
-        var sentUndetected = 0
-        var failed = 0
-        var error: TranslationError? = null
-        var budgetSpent = false
-        var examined = 0
-        var stoppedEarly = false
-
+        val counts = Counts()
         val deadline = System.nanoTime() + budgetMillis * 1_000_000L
+        val pass = Pass(
+            engine = engine,
+            target = target,
+            onDevice = onDevice,
+            batches = supportsBatches(engine),
+            deadline = deadline,
+            counts = counts,
+        )
 
         // P10: the on-device engine needs a source language to pick a model, so a text no detector
         // could name is left where it is; the chat model is asked anyway (see [onDevice]).
 
+        val rows = rows(
+            target = target,
+            engine = engine,
+            deadline = deadline,
+            counts = counts,
+        )
+
+        // 0.5.31: every headline first, the excerpts under them second. One loop over the articles
+        // used to translate a headline and the excerpt under it together, so a pass that ran out of
+        // its budget paid for excerpts of the top of the list while headlines further down were
+        // never asked for. Two passes put the lines the list is read by in front of the rest; the
+        // excerpts follow while the budget lasts.
+        translateLines(pass, rows.mapNotNull { row -> row.line(isTitle = true) })
+        translateLines(pass, rows.mapNotNull { row -> row.line(isTitle = false) })
+
+        // P7: the pass tells the owner later what it found. A line translated means the model is on
+        // the phone; a connection or model failure means it is not, and the next pass waits for
+        // Wi-Fi instead of knocking on the network again.
+        if (onDevice) {
+            when {
+                counts.titles + counts.summaries > 0 -> {
+                    appPreferences.translationModelDownloaded.set(true)
+                    appPreferences.translationModelPending.set(false)
+                }
+
+                counts.error == TranslationError.NETWORK || counts.error == TranslationError.LOCAL_MODEL ->
+                    appPreferences.translationModelPending.set(true)
+            }
+        }
+
+        CapyLog.info(
+            "title_translation",
+            mapOf(
+                "titles" to counts.titles,
+                "summaries" to counts.summaries,
+                "same_language" to counts.sameLanguage,
+                "cached_same" to counts.cachedSame,
+                "cached_unsupported" to counts.cachedUnsupported,
+                // P10: the rows the alphabet settled without the detector, and the lines sent
+                // although no language could be named for them.
+                "skipped_by_alphabet" to counts.skippedByAlphabet,
+                "sent_undetected" to counts.sentUndetected,
+                "failed" to counts.failed,
+                "error" to counts.error?.name,
+                "engine" to engine.engineTag,
+                // 0.5.31: how much of the pass travelled in shared requests, and how many requests
+                // it took: one line per request before, one per batch of lines now.
+                "batched" to counts.batchedLines,
+                "requests" to counts.requests,
+                // Nothing was found to translate: the list had no line at all, and the
+                // journal says so with a word of its own instead of a silent zero.
+                "why" to TitlePassOutcome.NO_TITLES.logWord.takeIf { counts.examined == 0 },
+                // P11: the pass ran out of its own time before the list was finished.
+                "stopped" to "deadline".takeIf { counts.stoppedEarly },
+            )
+        )
+
+        return Report(
+            titles = counts.titles,
+            summaries = counts.summaries,
+            sameLanguage = counts.sameLanguage,
+            cachedSame = counts.cachedSame,
+            cachedUnsupported = counts.cachedUnsupported,
+            skippedByAlphabet = counts.skippedByAlphabet,
+            sentUndetected = counts.sentUndetected,
+            failed = counts.failed,
+            error = counts.error,
+            translatedLines = counts.titles + counts.summaries,
+            stoppedEarly = counts.stoppedEarly,
+        )
+    }
+
+    /**
+     * The rows of the pass: the headline and the excerpt of each article, with the cache status of
+     * both lines read once. The rows are loaded before anything is sent, so the headline pass can
+     * walk the whole list and the excerpt pass can follow it.
+     */
+    private suspend fun rows(
+        target: String,
+        engine: TranslationEngine,
+        deadline: Long,
+        counts: Counts,
+    ): List<Row> {
+        val rows = mutableListOf<Row>()
+
         for (articleID in source.articleIDs()) {
-            if (titles >= MAX_TITLES || budgetSpent) break
+            if (rows.size >= MAX_TITLES) break
 
             if (System.nanoTime() >= deadline) {
-                stoppedEarly = true
+                counts.stoppedEarly = true
 
                 break
             }
 
             val title = source.title(articleID)?.trim().orEmpty()
             val summary = source.summary(articleID)?.trim().orEmpty()
-
-            // The headline first, the excerpt second, each a segment of its own in the cache: the
-            // key is the hash of the text, so an excerpt can never be read as the headline of the
-            // same article. An excerpt that repeats the headline is the same text and the same
-            // key, so it is not asked for twice.
-            val lines = listOfNotNull(
-                title.takeIf { it.isNotEmpty() }?.let { Line(text = it, isTitle = true) },
-                summary.takeIf { it.isNotEmpty() && it != title }?.let { Line(text = it, isTitle = false) },
-            )
-
-            // P9: one read of the cache for the lines of this article, before anything is asked of
-            // the detector. A line the cache has already settled costs nothing on this pass.
-            val statuses = cachedStatuses(
-                texts = lines.map { it.text },
-                target = target,
-                engine = engine.engineTag,
-            )
 
             // P10: the language of the row is decided on the headline glued to the excerpt — a bare
             // headline is too few words and a Latin product name in it read as Russian. A row with
@@ -285,153 +350,294 @@ class TitleTranslator(
             val sample = if (summary.isEmpty()) title else "$title ${summary.take(SAMPLE_CHARACTERS)}"
             val feedID = if (summary.isEmpty()) source.feedID(articleID) else null
 
-            var decision: LanguageDecision? = null
-
-            for (line in lines) {
-                examined++
-
-                if (System.nanoTime() >= deadline) {
-                    stoppedEarly = true
-
-                    break
-                }
-
-                val cachedStatus = statuses[fragmentHash(line.text)]
-
-                // Already in the target language: the cache says so, and the detector is not asked
-                // about a line it has already answered.
-                if (cachedStatus == TranslationSegmentStatus.SAME_LANGUAGE) {
-                    cachedSame++
-                    continue
-                }
-
-                // This engine has no way to translate the line: it is not asked for it again.
-                if (cachedStatus == TranslationSegmentStatus.UNSUPPORTED) {
-                    cachedUnsupported++
-                    continue
-                }
-
-                // P10: one decision for the row, taken the first time a line needs it — the excerpt
-                // of a headline already in the target language is the same language.
-                val row = decision ?: withContext(Dispatchers.Default) {
-                    gate.decide(
-                        text = sample,
-                        target = target,
-                        onDevice = onDevice,
-                        known = gate.dominantLanguage(feedID),
-                    )
-                }.also { decision = it }
-
-                if (row.language != null) {
-                    gate.remember(feedID = feedID, language = row.language)
-                }
-
-                if (row.action == LanguageDecision.Action.LEAVE_ORIGINAL) {
-                    // P10: the on-device engine cannot translate from a language it cannot name, so
-                    // the line keeps its words and nothing is written to the cache — a later pass
-                    // tries again, when the feed has a language to lend.
-                    continue
-                }
-
-                if (row.byAlphabet) skippedByAlphabet++
-
-                // Text already in the target language is left alone. Under "translate all articles"
-                // the body may still be translated on open.
-                if (row.action == LanguageDecision.Action.SAME_LANGUAGE) {
-                    sameLanguage++
-
-                    // P9: written down, so the next pass reads the answer instead of running the
-                    // detector on the same line again. The row is the line itself, under the engine
-                    // of this pass — the same key a translated line is cached by.
-                    writeSameLanguage(
-                        articleID = articleID,
-                        line = line,
-                        target = target,
-                        engine = engine.engineTag,
-                    )
-
-                    continue
-                }
-
-                if (row.undetected) sentUndetected++
-
-                val result = translate(
-                    engine = engine,
-                    articleID = articleID,
-                    line = line,
-                    target = target,
-                    detected = row.language,
-                    skippedByAlphabet = skippedByAlphabet,
-                )
-
-                if (result.error != null) {
-                    error = error ?: result.error
-                    failed++
-                    if (result.error == TranslationError.BUDGET) {
-                        budgetSpent = true
-                        break
-                    }
-                    continue
-                }
-
-                if (result.translated > 0) {
-                    if (line.isTitle) titles++ else summaries++
-                }
-            }
-        }
-
-        // P7: the pass tells the owner later what it found. A line translated means the model is on
-        // the phone; a connection or model failure means it is not, and the next pass waits for
-        // Wi-Fi instead of knocking on the network again.
-        if (onDevice) {
-            when {
-                titles + summaries > 0 -> {
-                    appPreferences.translationModelDownloaded.set(true)
-                    appPreferences.translationModelPending.set(false)
-                }
-
-                error == TranslationError.NETWORK || error == TranslationError.LOCAL_MODEL ->
-                    appPreferences.translationModelPending.set(true)
-            }
-        }
-
-        CapyLog.info(
-            "title_translation",
-            mapOf(
-                "titles" to titles,
-                "summaries" to summaries,
-                "same_language" to sameLanguage,
-                "cached_same" to cachedSame,
-                "cached_unsupported" to cachedUnsupported,
-                // P10: the rows the alphabet settled without the detector, and the lines sent
-                // although no language could be named for them.
-                "skipped_by_alphabet" to skippedByAlphabet,
-                "sent_undetected" to sentUndetected,
-                "failed" to failed,
-                "error" to error?.name,
-                "engine" to engine.engineTag,
-                // Nothing was found to translate: the list had no line at all, and the
-                // journal says so with a word of its own instead of a silent zero.
-                "why" to TitlePassOutcome.NO_TITLES.logWord.takeIf { examined == 0 },
-                // P11: the pass ran out of its own time before the list was finished.
-                "stopped" to "deadline".takeIf { stoppedEarly },
+            // The headline first, the excerpt second, each a segment of its own in the cache: the
+            // key is the hash of the text, so an excerpt can never be read as the headline of the
+            // same article. An excerpt that repeats the headline is the same text and the same
+            // key, so it is not asked for twice.
+            val texts = listOfNotNull(
+                title.takeIf { it.isNotEmpty() },
+                summary.takeIf { it.isNotEmpty() && it != title },
             )
-        )
 
-        return Report(
-            titles = titles,
-            summaries = summaries,
-            sameLanguage = sameLanguage,
-            cachedSame = cachedSame,
-            cachedUnsupported = cachedUnsupported,
-            skippedByAlphabet = skippedByAlphabet,
-            sentUndetected = sentUndetected,
-            failed = failed,
-            error = error,
-            translatedLines = titles + summaries,
-            stoppedEarly = stoppedEarly,
+            rows += Row(
+                articleID = articleID,
+                title = title,
+                summary = summary,
+                sample = sample,
+                feedID = feedID,
+                // P9: one read of the cache for the lines of this article, before anything is asked
+                // of the detector. A line the cache has already settled costs nothing on this pass.
+                statuses = cachedStatuses(
+                    texts = texts,
+                    target = target,
+                    engine = engine.engineTag,
+                ),
+            )
+        }
+
+        return rows
+    }
+
+    /**
+     * One phase of the pass — the headlines, then the excerpts. A line the cache has settled is
+     * closed here, a line in the target language is written down and left alone, and everything
+     * else goes to the engine, alone or in a batch of neighbouring lines.
+     */
+    private suspend fun translateLines(pass: Pass, lines: List<Line>) {
+        val batch = mutableListOf<Pending>()
+
+        suspend fun flush() {
+            if (batch.isEmpty()) return
+
+            val sending = batch.toList()
+
+            batch.clear()
+
+            send(pass, sending)
+        }
+
+        for (line in lines) {
+            if (pass.counts.budgetSpent || pass.counts.stoppedEarly) break
+
+            if (System.nanoTime() >= pass.deadline) {
+                pass.counts.stoppedEarly = true
+
+                break
+            }
+
+            val pending = prepare(pass, line) ?: continue
+
+            // The on-device engine translates one text per call and has no request that carries
+            // several: a line goes on its own, exactly as it did before.
+            if (!pass.batches) {
+                send(pass, listOf(pending))
+
+                continue
+            }
+
+            if (batch.isNotEmpty() && !joins(batch, pending)) {
+                flush()
+
+                if (pass.counts.budgetSpent || pass.counts.stoppedEarly) break
+            }
+
+            batch += pending
+        }
+
+        if (!pass.counts.budgetSpent && !pass.counts.stoppedEarly) {
+            flush()
+        }
+    }
+
+    /**
+     * Whether [pending] may travel in the same request as [batch]: the same source language, a
+     * ceiling of [BATCH_MAX_LINES] lines and of [BATCH_MAX_CHARS] characters, and no line the
+     * engine would drop from a batch — a text of one letter or of digits only is not a segment of
+     * the engine at all, and its absence would shift every answer behind it onto its neighbour.
+     */
+    private fun joins(batch: List<Pending>, pending: Pending): Boolean {
+        if (batch.size >= BATCH_MAX_LINES) return false
+
+        // One source language per request: the engine is told it once for the whole batch, and a
+        // request that named one language for lines of two would translate half of them wrong.
+        if (batch.first().detected != pending.detected) return false
+
+        if (!GoogleGtxEngine.isWorthSending(pending.text)) return false
+
+        if (batch.any { !GoogleGtxEngine.isWorthSending(it.text) }) return false
+
+        val length = batch.sumOf { it.text.length + PARAGRAPH_OVERHEAD } +
+            pending.text.length + PARAGRAPH_OVERHEAD
+
+        return length <= BATCH_MAX_CHARS
+    }
+
+    /**
+     * The checks a line goes through before it is sent: the cache, then the row's language
+     * decision. Returns `null` when the line is settled here — already in the target language, not
+     * translatable by this engine, or left alone because no language could be named for it.
+     */
+    private suspend fun prepare(pass: Pass, line: Line): Pending? {
+        val counts = pass.counts
+        val row = line.row
+
+        counts.examined++
+
+        val cachedStatus = row.statuses[fragmentHash(line.text)]
+
+        // Already in the target language: the cache says so, and the detector is not asked
+        // about a line it has already answered.
+        if (cachedStatus == TranslationSegmentStatus.SAME_LANGUAGE) {
+            counts.cachedSame++
+
+            return null
+        }
+
+        // This engine has no way to translate the line: it is not asked for it again.
+        if (cachedStatus == TranslationSegmentStatus.UNSUPPORTED) {
+            counts.cachedUnsupported++
+
+            return null
+        }
+
+        // P10: one decision for the row, taken the first time a line needs it — the excerpt of a
+        // headline already in the target language is the same language, and the second phase of the
+        // pass reads the decision the first one took instead of asking the detector again.
+        val decision = row.decision ?: withContext(Dispatchers.Default) {
+            gate.decide(
+                text = row.sample,
+                target = pass.target,
+                onDevice = pass.onDevice,
+                known = gate.dominantLanguage(row.feedID),
+            )
+        }.also { row.decision = it }
+
+        if (decision.language != null) {
+            gate.remember(feedID = row.feedID, language = decision.language)
+        }
+
+        if (decision.action == LanguageDecision.Action.LEAVE_ORIGINAL) {
+            // P10: the on-device engine cannot translate from a language it cannot name, so the
+            // line keeps its words and nothing is written to the cache — a later pass tries again,
+            // when the feed has a language to lend.
+            return null
+        }
+
+        if (decision.byAlphabet) counts.skippedByAlphabet++
+
+        // Text already in the target language is left alone. Under "translate all articles" the
+        // body may still be translated on open.
+        if (decision.action == LanguageDecision.Action.SAME_LANGUAGE) {
+            counts.sameLanguage++
+
+            // P9: written down, so the next pass reads the answer instead of running the detector
+            // on the same line again. The row is the line itself, under the engine of this pass —
+            // the same key a translated line is cached by.
+            writeSameLanguage(
+                articleID = row.articleID,
+                line = line,
+                target = pass.target,
+                engine = pass.engine.engineTag,
+            )
+
+            return null
+        }
+
+        if (decision.undetected) counts.sentUndetected++
+
+        return Pending(
+            row = row,
+            text = line.text,
+            isTitle = line.isTitle,
+            detected = decision.language,
+            skippedByAlphabet = counts.skippedByAlphabet,
         )
     }
+
+    /**
+     * One request of the pass: a single line goes in the title field on its own, a batch of lines
+     * goes as one request with the rest of the lines as paragraphs of the body. The answers are put
+     * back on the lines they came from and counted one by one.
+     */
+    private suspend fun send(pass: Pass, batch: List<Pending>) {
+        val counts = pass.counts
+
+        if (batch.isEmpty() || counts.budgetSpent) return
+
+        if (System.nanoTime() >= pass.deadline) {
+            counts.stoppedEarly = true
+
+            return
+        }
+
+        val result = if (batch.size == 1) {
+            val single = batch.first()
+
+            translate(
+                engine = pass.engine,
+                articleID = single.row.articleID,
+                text = single.text,
+                target = pass.target,
+                detected = single.detected,
+                skippedByAlphabet = single.skippedByAlphabet,
+            )
+        } else {
+            translateBatch(pass = pass, batch = batch)
+        }
+
+        counts.requests += maxOf(1, result.requests)
+
+        if (result.error != null) {
+            counts.error = counts.error ?: result.error
+            counts.failed += batch.size
+
+            if (result.error == TranslationError.BUDGET) {
+                counts.budgetSpent = true
+            }
+
+            return
+        }
+
+        val texts = if (batch.size == 1) {
+            // One line: the engine's own count says whether it came back translated, as before.
+            if (result.translated > 0) listOf(result.title) else null
+        } else {
+            TitleBatch.parts(html = result.html, expected = batch.size - 1)
+                ?.let { rest -> listOf(result.title) + rest }
+        }
+
+        if (texts == null) {
+            if (batch.size == 1) return
+
+            // The answer did not come back in as many parts as were sent: every line is asked for on
+            // its own instead of being shifted onto its neighbour. Nothing is lost but the speed.
+            CapyLog.warn(
+                "title_translation",
+                mapOf("stage" to "batch_mismatch", "sent" to batch.size.toString())
+            )
+
+            batch.forEach { line -> send(pass, listOf(line)) }
+
+            return
+        }
+
+        if (batch.size > 1) counts.batchedLines += batch.size
+
+        batch.forEachIndexed { position, line ->
+            // A blank answer is no translation: the line keeps its words and is not counted.
+            val text = texts.getOrNull(position)?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
+
+            if (line.isTitle) counts.titles++ else counts.summaries++
+        }
+    }
+
+    /**
+     * One batch of lines in a single request. The first line travels in the title field and the
+     * rest as paragraphs of the body, which is the shape both engines that can carry several
+     * segments in one call already work with: the page is cut into text nodes, each node is a
+     * segment, each answer goes back into the node it came from, and each one is cached under the
+     * hash of its own text — the same key this pass looks a line up by, whatever the article id on
+     * the request says. A batch of one never takes this path.
+     */
+    private suspend fun translateBatch(pass: Pass, batch: List<Pending>) = pass.engine.translate(
+        TranslationRequest(
+            articleID = batch.first().row.articleID,
+            title = batch.first().text,
+            html = TitleBatch.html(batch.drop(1).map { it.text }),
+            targetLanguage = pass.target,
+            detectedLanguage = batch.first().detected,
+            skippedByAlphabet = batch.first().skippedByAlphabet,
+        )
+    )
+
+    /**
+     * The engines that take more than one text in a single request: Google and the chat model both
+     * cut a request into segments already, and one request for a batch of headlines is what makes a
+     * pass of a hundred lines take seconds instead of a minute. The on-device engine translates one
+     * text per call and offers no batch entry point, so a pass on it keeps asking line by line.
+     */
+    private fun supportsBatches(engine: TranslationEngine): Boolean =
+        engine.engineTag == GoogleGtxEngine.TAG || engine.engineTag == ArticleTranslator.TAG
 
     /**
      * One line of the list, sent on its own. The line travels in the title field of the request —
@@ -442,14 +648,14 @@ class TitleTranslator(
     private suspend fun translate(
         engine: TranslationEngine,
         articleID: String,
-        line: Line,
+        text: String,
         target: String,
         detected: String?,
         skippedByAlphabet: Int = 0,
     ) = engine.translate(
         TranslationRequest(
             articleID = articleID,
-            title = line.text,
+            title = text,
             html = "",
             targetLanguage = target,
             detectedLanguage = detected,
@@ -511,7 +717,73 @@ class TitleTranslator(
     private fun targetLanguage(): String = appPreferences.translationTargetLanguage.get()
 
     /** The headline or the excerpt under it: the two lines the list draws for an article. */
-    private data class Line(val text: String, val isTitle: Boolean)
+    private class Line(val row: Row, val text: String, val isTitle: Boolean)
+
+    /**
+     * One row of the list: the headline, the excerpt under it, and what the pass already knows
+     * about the two — the cache status of each line and the language decision taken for the row.
+     * The decision is kept on the row so the second phase of the pass, the excerpts, reads the
+     * answer the first one got instead of running the detector on the same words again.
+     */
+    private class Row(
+        val articleID: String,
+        val title: String,
+        val summary: String,
+        /** The headline glued to the first lines of the excerpt: what the language is decided on. */
+        val sample: String,
+        /** The feed the row belongs to, when the row has no excerpt to tell its language by. */
+        val feedID: String?,
+        val statuses: Map<String, TranslationSegmentStatus>,
+    ) {
+        var decision: LanguageDecision? = null
+
+        fun line(isTitle: Boolean): Line? = if (isTitle) {
+            title.takeIf { it.isNotEmpty() }?.let { Line(row = this, text = it, isTitle = true) }
+        } else {
+            summary.takeIf { it.isNotEmpty() && it != title }
+                ?.let { Line(row = this, text = it, isTitle = false) }
+        }
+    }
+
+    /** A line the pass is about to send, with the row it belongs to and the language it is in. */
+    private class Pending(
+        val row: Row,
+        val text: String,
+        val isTitle: Boolean,
+        val detected: String?,
+        val skippedByAlphabet: Int,
+    )
+
+    /** What one pass is working with: the engine, the target and the budget it must stay inside. */
+    private class Pass(
+        val engine: TranslationEngine,
+        val target: String,
+        val onDevice: Boolean,
+        /** Whether the engine takes several lines in one request. */
+        val batches: Boolean,
+        val deadline: Long,
+        val counts: Counts,
+    )
+
+    /** The numbers of the pass, and the two switches that end it. */
+    private class Counts {
+        var titles = 0
+        var summaries = 0
+        var sameLanguage = 0
+        var cachedSame = 0
+        var cachedUnsupported = 0
+        var skippedByAlphabet = 0
+        var sentUndetected = 0
+        var failed = 0
+        var error: TranslationError? = null
+        var budgetSpent = false
+        var examined = 0
+        var stoppedEarly = false
+
+        /** 0.5.31: lines that travelled in a shared request, and requests the pass made. */
+        var batchedLines = 0
+        var requests = 0
+    }
 
     data class Report(
         val titles: Int = 0,
@@ -546,5 +818,22 @@ class TitleTranslator(
 
         /** How much of the excerpt the detector reads: the headline plus the first lines of it. */
         const val SAMPLE_CHARACTERS = 200
+
+        /**
+         * 0.5.31: how many lines one shared request may carry. Twenty headlines are still one call
+         * to Google or to the chat model, and an answer that cannot be trusted costs twenty
+         * single requests at worst, not the whole pass.
+         */
+        const val BATCH_MAX_LINES = 20
+
+        /**
+         * 0.5.31: the characters one shared request may carry, the paragraph markup of the extra
+         * lines included. The engines cut a longer text into pieces of their own, and a request of
+         * a few thousand characters is answered in one round trip.
+         */
+        const val BATCH_MAX_CHARS = 1_200
+
+        /** What one extra line costs in markup once it is wrapped as a paragraph of the body. */
+        const val PARAGRAPH_OVERHEAD = 7
     }
 }
