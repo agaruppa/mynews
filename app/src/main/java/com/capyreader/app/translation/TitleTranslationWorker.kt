@@ -820,18 +820,20 @@ class TitleTranslator(
         const val SAMPLE_CHARACTERS = 200
 
         /**
-         * 0.5.31: how many lines one shared request may carry. Twenty headlines are still one call
-         * to Google or to the chat model, and an answer that cannot be trusted costs twenty
-         * single requests at worst, not the whole pass.
+         * 0.5.32: how many lines one shared request may carry. Forty headlines are still one call
+         * to Google or to the chat model, and an answer that cannot be trusted costs forty
+         * single requests at worst, not the whole pass. An engine with a smaller segment ceiling
+         * of its own (Google takes twenty) splits the batch into several requests itself.
          */
-        const val BATCH_MAX_LINES = 20
+        const val BATCH_MAX_LINES = 40
 
         /**
-         * 0.5.31: the characters one shared request may carry, the paragraph markup of the extra
-         * lines included. The engines cut a longer text into pieces of their own, and a request of
-         * a few thousand characters is answered in one round trip.
+         * 0.5.32: the characters one shared request may carry, the paragraph markup of the extra
+         * lines included. Matched to the 3 500-character chunk ceiling of the engines: a longer
+         * text is cut into pieces of their own, and a request of a few thousand characters is
+         * answered in one round trip.
          */
-        const val BATCH_MAX_CHARS = 1_200
+        const val BATCH_MAX_CHARS = 3_500
 
         /** What one extra line costs in markup once it is wrapped as a paragraph of the body. */
         const val PARAGRAPH_OVERHEAD = 7

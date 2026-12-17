@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.32] - 2026-12-17
+
+### Changed
+
+- Background title translation, larger headline batches: a pass of 69 headlines
+  and 69 excerpts used to travel in batches of up to 20 lines and 1200
+  characters, which came to 137 batched lines in 16 requests and about thirty
+  seconds on Google. The batch ceilings are now 40 lines and 3500 characters,
+  matching the 3500-character chunk ceiling the engines already work with, so
+  the same pass makes roughly half as many requests. The engines and their own
+  guards are unchanged: Google still takes at most 20 segments per request and
+  splits a larger batch into several requests itself, and a batch whose answer
+  does not come back in as many parts as were sent is still asked for line by
+  line.
+
 ## [0.5.31] - 2026-12-17
 
 ### Changed
