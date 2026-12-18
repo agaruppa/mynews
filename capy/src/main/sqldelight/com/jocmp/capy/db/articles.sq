@@ -449,20 +449,6 @@ JOIN feeds ON articles.feed_id = feeds.id
 WHERE feeds.read_later = 1
 AND articles.url IS NOT NULL;
 
--- The owner's rule, refresh side: the unread articles that arrived before their own channel's last
--- pass, for the channels this pass covered ([passStartedAt] is the moment the pass began). A refresh
--- marks them read instead of sending them to the archive at once, so the previous issue leaves the
--- unread counter but stays in the list for the day of grace. One statement for the whole pass, not
--- one per article: the join settles the boundary of every channel at once.
-previousIssueArticleIDs:
-SELECT articles.id
-FROM articles
-JOIN article_statuses ON articles.id = article_statuses.article_id
-JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
-WHERE article_statuses.read = 0
-AND articles.fetched_at < refresh_passes.started_at
-AND refresh_passes.started_at >= :passStartedAt;
-
 -- Ranks are partitioned by feed, so one feed can be re-ranked on its own: the result is identical
 -- to the full pass restricted to that feed, and the cost is that feed's articles only. This is what
 -- a single mark-read uses instead of the whole-table recompute.

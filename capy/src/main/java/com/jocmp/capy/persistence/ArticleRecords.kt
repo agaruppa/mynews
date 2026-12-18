@@ -209,18 +209,6 @@ class ArticleRecords(
     }
 
     /**
-     * The owner's rule, refresh side: the unread articles that arrived before their own channel's
-     * last pass, for the channels [passStartedAt] (epoch millis, the moment the pass began) covered.
-     * A refresh marks them read rather than archiving them at once, so the previous issue leaves
-     * the unread counter and stays in the list for the grace of a day.
-     */
-    fun previousIssueArticleIDs(passStartedAt: Long): List<String> {
-        return database.articlesQueries
-            .previousIssueArticleIDs(passStartedAt = passStartedAt)
-            .executeAsList()
-    }
-
-    /**
      * P14: removes archive pages for good, with their statuses, saved-search memberships,
      * notifications and enclosures. The ids are picked by the caller (`archiveExpired`), so nothing
      * outside the archive's own retention can reach this.

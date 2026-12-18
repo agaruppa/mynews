@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.34] - 2026-12-17
+
+### Fixed
+
+- A pull-to-refresh no longer marks the whole unread list read. `Account.refresh`
+  used to take the previous issue — every unread article that arrived before its
+  own channel's last pass — and mark all of it read, so in a channel that brought
+  no new articles the previous issue was the entire unread list: one
+  pull-to-refresh in the Unread filter emptied it (`read=1` and `last_read_at` at
+  the moment of the refresh for every row). A refresh now changes no read flag at
+  all. The journal issue and the archive are cut by the per-channel refresh pass
+  marks alone (`startRefreshPass`, `refreshPassMarks`, `ARCHIVE_GRACE_HOURS`),
+  and neither depends on `read`, so both keep working unchanged. The dead
+  `previousIssueArticleIDs` query is gone from `ArticleRecords` and `articles.sq`.
+- The `mark_read_on_scroll:baseline` event is now written when the list opens,
+  even without touching it. The baseline was recorded only for an index above -1,
+  and the first collect of a list opened at the top arrives with -1, so the event
+  appeared only after the first scroll. A starting mark of -1 means "nothing is
+  marked yet", not "no baseline": the baseline is fixed and logged on the first
+  collect after an opening or a reset. Nothing is marked at that point — the mark
+  still moves only when the list is scrolled above the baseline.
+
 ## [0.5.33] - 2026-12-17
 
 ### Fixed

@@ -287,28 +287,17 @@ data class Account(
             val cutoffDate = preferences.autoDelete.get().cutoffDate()
 
             // The pass mark is written per channel by the delegate, before that channel's first
-            // article is saved (see `ArticleRecords.startRefreshPass`): the issue of a feed is cut
-            // by the start of that feed's own last pass, so a pass over one channel leaves the
-            // other channels' issues alone. It cannot live here: this method does not know which
-            // channels the delegate will cover.
-            //
-            // Taken before the delegate so the mark of every channel this pass covers is at or
-            // after it — the marking below must not reach a channel the pass never touched.
-            val passStartedAtMillis = System.currentTimeMillis()
-
+            // article is saved (see `ArticleRecords.startRefreshPass`): the journal issue and the
+            // archive are cut by the start of that feed's own last pass, so a pass over one channel
+            // leaves the other channels' issues alone. It cannot live here: this method does not
+            // know which channels the delegate will cover.
             val result = delegate.refresh(filter, cutoffDate = cutoffDate)
 
-            // The owner's rule: a refresh does not send the previous issue to the archive at once.
-            // Whatever arrived before its own channel's last pass is marked read here, one statement
-            // for the whole pass instead of one call per article, so the old issue leaves the unread
-            // counter and stays in the list for the day of grace
-            // (`ARCHIVE_GRACE_HOURS` in the app's `ArchiveLogic`).
-            val previousIssue = articleRecords.previousIssueArticleIDs(passStartedAtMillis)
-
-            if (previousIssue.isNotEmpty()) {
-                markAllRead(previousIssue)
-            }
-
+            // A refresh does not change what is read: the pass mark alone moves the issue and the
+            // archive (`ARCHIVE_GRACE_HOURS` in the app's `ArchiveLogic`), and the unread list keeps
+            // every unread article of the previous issue exactly as it was before the pass. Marking
+            // the previous issue read here emptied the Unread filter on every pull-to-refresh
+            // (0.5.33 and earlier); the owner rejected that behaviour outright.
             feedQuotaRecords.recompute()
 
             if (cutoffDate != null) {

@@ -1097,11 +1097,18 @@ private fun MarkReadOnScrollEffect(
                             "itemCount" to currentArticles.itemCount,
                         )
                     )
-                    // The mark starts from where the list opened, not from -1: a list that opens a
-                    // row below the top has that row on screen, and marking it at once used to
-                    // drop it out of the unread list and move everything up. The reader has to
+                    // The mark starts from where the list opened, not from the top: a list that
+                    // opens a row below the top has that row on screen, and marking it at once used
+                    // to drop it out of the unread list and move everything up. The reader has to
                     // scroll at least one card further before anything above the viewport counts.
-                    if (currentHighWaterMark < 0 && scrolledPastIndex > -1) {
+                    //
+                    // The baseline is fixed on the first collect after a reset or an opening even
+                    // when the list opens at the very top, where the first collect arrives with -1:
+                    // a starting mark of -1 means "nothing is marked yet", not "no baseline". It is
+                    // logged either way, so an opening leaves `mark_read_on_scroll:baseline` in the
+                    // log without a touch of the list. Nothing is marked while the mark is -1: the
+                    // boundary needs an index strictly above it.
+                    if (currentHighWaterMark < 0) {
                         CapyLog.debug(
                             "mark_read_on_scroll:baseline", mapOf(
                                 "scrolledPastIndex" to scrolledPastIndex,
