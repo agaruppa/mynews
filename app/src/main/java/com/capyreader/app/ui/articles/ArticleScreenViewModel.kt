@@ -1110,12 +1110,22 @@ class ArticleScreenViewModel(
                 mapOf("count" to articleIDs.size)
             )
 
-            if (account.markAllRead(articleIDs).isFailure) {
+            // The rows are held BEFORE the status write: the write invalidates the list query and
+            // the pager reloads the page on its own dispatcher, so a hold placed after the write
+            // (0.5.34) was read too late — `HeldArticlesPagingSource` merged the page against the
+            // previous `_heldArticles`, the marked rows were not in the page and the list lost
+            // them under the reader's finger (`itemCount` 10 → 7, 16 → 9).
+            val writeResult = holdThenMarkRead(
+                articleIDs = articleIDs,
+                hold = ::holdMarkedRead,
+                restore = ::restoreHeldArticles,
+                markRead = { ids -> account.markAllRead(ids) },
+            )
+
+            if (writeResult.isFailure) {
                 withUIContext { application.toast(R.string.article_status_write_failed) }
                 return@launchIO
             }
-
-            holdMarkedRead(articleIDs)
 
             launchIO {
                 notificationHelper.dismissNotifications(articleIDs)
@@ -1127,10 +1137,15 @@ class ArticleScreenViewModel(
      * Keeps the rows this scroll marked read in the open list: the article as it is drawn now —
      * read, so the list dims it — in the list's own order. Capped, so a long scroll does not hold
      * the whole archive in memory.
+     *
+     * Runs before the status write and returns the held rows as they were before it, so a failed
+     * write can put them back ([restoreHeldArticles]).
      */
-    private suspend fun holdMarkedRead(articleIDs: List<String>) {
+    private suspend fun holdMarkedRead(articleIDs: List<String>): List<Article> {
+        val previous = _heldArticles.value
+
         if (articleIDs.isEmpty() || latestFilter.status != UNREAD) {
-            return
+            return previous
         }
 
         val articles = articleIDs.mapNotNull { articleID ->
@@ -1138,10 +1153,10 @@ class ArticleScreenViewModel(
         }
 
         if (articles.isEmpty()) {
-            return
+            return previous
         }
 
-        val held = (_heldArticles.value + articles)
+        val held = (previous + articles)
             .distinctBy { it.id }
             .takeLast(MAX_HELD_ARTICLES)
 
@@ -1152,6 +1167,32 @@ class ArticleScreenViewModel(
             mapOf(
                 "added" to articles.size,
                 "held" to held.size,
+            )
+        )
+
+        return previous
+    }
+
+    /**
+     * Puts the held rows back when the status write failed: the state before the write, plus
+     * whatever another scroll held while this one was writing.
+     */
+    private fun restoreHeldArticles(previous: List<Article>) {
+        val current = _heldArticles.value
+        val previousIDs = previous.mapTo(HashSet(previous.size)) { it.id }
+        val restored = (previous + current.filter { it.id !in previousIDs })
+            .takeLast(MAX_HELD_ARTICLES)
+
+        if (restored == current) {
+            return
+        }
+
+        _heldArticles.value = restored
+
+        CapyLog.debug(
+            "mark_read_on_scroll:held:restore",
+            mapOf(
+                "held" to restored.size,
             )
         )
     }

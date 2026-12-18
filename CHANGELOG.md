@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.35] - 2026-12-17
+
+### Fixed
+
+- The unread list no longer loses the rows a scroll marked read. `markReadOnScroll`
+  held them only after `Account.markAllRead`, and that write invalidates the list
+  query at once: the pager reloaded the page while `_heldArticles` was still the
+  previous (empty) list, so `HeldArticlesPagingSource` merged the page against
+  nothing and the marked rows dropped out under the reader's finger — the owner's
+  log on 0.5.34: `mark_read_on_scroll:marking count=3` → `held added=3 held=3` →
+  `collect scrolledPastIndex=-1 highWaterMark=2 itemCount=7` (was 10); on 0.5.33
+  16 → 7 → 0, and when the last unread row was marked the list showed only
+  «All caught up!». The rows are now held before the status write
+  (`holdThenMarkRead`), so the reload the write triggers already finds them and
+  puts them back dimmed in the list's order. A failed write restores the held
+  rows as they were and still reports `article_status_write_failed`. The
+  `mark_read_on_scroll:marking`, `:held` and `:collect` events and their fields are
+  unchanged; a new `mark_read_on_scroll:held:restore` event marks the rollback.
+  `scroll_high_water_mark:clamp` is not part of the fault: it only lowers the mark
+  when `itemCount` has already shrunk — it fires because the rows were lost, not
+  the other way round.
+
 ## [0.5.34] - 2026-12-17
 
 ### Fixed
