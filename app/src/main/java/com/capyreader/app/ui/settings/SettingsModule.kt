@@ -53,6 +53,7 @@ val settingsModule = module {
             llmClient = get(),
             budget = get(),
             translationEngines = get(),
+            titlePassRunner = get(),
         )
     }
     viewModel {

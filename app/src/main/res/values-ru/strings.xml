@@ -646,4 +646,7 @@
     <string name="article_status_write_failed">Не удалось сохранить статус статьи. Повторите попытку.</string>
     <string name="ai_settings_title_pass_report">Последний проход заголовков</string>
     <string name="ai_settings_title_pass_report_empty">Ещё не запускался</string>
+    <string name="ai_settings_title_queue_report">Последняя постановка в очередь</string>
+    <string name="ai_settings_title_pass_run">Перевести заголовки сейчас</string>
+    <string name="ai_settings_title_pass_running">Идёт проход…</string>
 </resources>

@@ -11,6 +11,7 @@ import com.capyreader.app.preferences.TranslationEngineMode
 import com.capyreader.app.preferences.TranslationEngineOption
 import com.capyreader.app.preferences.TranslationLanguages
 import com.capyreader.app.preferences.TranslationTrigger
+import com.capyreader.app.translation.TitlePassRunner
 import com.capyreader.app.translation.TranslationDailyLimit
 import com.capyreader.app.translation.TranslationEngines
 import com.jocmp.capy.common.launchIO
@@ -33,6 +34,7 @@ class AiSettingsViewModel(
     private val llmClient: LlmClient,
     private val budget: TranslationBudget,
     private val translationEngines: TranslationEngines,
+    private val titlePassRunner: TitlePassRunner? = null,
 ) : ViewModel() {
     var provider by mutableStateOf(savedProvider())
         private set
@@ -104,8 +106,43 @@ class AiSettingsViewModel(
         private set
 
     /** 0.5.38: the last pass over the headlines, verbatim, for the read-only line of the screen. */
-    val titlePassReport: String
-        get() = appPreferences.titlePassReport.get()
+    var titlePassReport by mutableStateOf(appPreferences.titlePassReport.get())
+        private set
+
+    /** 0.5.39: the last ask for a pass (`queued=… why=…`), written by the queue itself. */
+    val titleQueueReport: String
+        get() = appPreferences.titleQueueReport.get()
+
+    /** 0.5.39: true while the "translate the headlines now" button runs its pass. */
+    var titlePassRunning by mutableStateOf(false)
+        private set
+
+    /**
+     * 0.5.39: the same pass the worker runs, in this screen coroutine and without WorkManager, so
+     * the owner can tell "the worker never starts" from "the pass runs and finds nothing".
+     */
+    fun runTitlePass() {
+        val runner = titlePassRunner ?: return
+
+        if (titlePassRunning) return
+
+        titlePassRunning = true
+
+        viewModelScope.launchIO {
+            try {
+                runner.runAndReport()
+            } catch (e: Throwable) {
+                CapyLog.warn("title_translation", mapOf("stage" to "button", "error" to e.message))
+            }
+
+            val text = appPreferences.titlePassReport.get()
+
+            withUIContext {
+                titlePassReport = text
+                titlePassRunning = false
+            }
+        }
+    }
 
     val hasKey: Boolean
         get() = maskedKey != null

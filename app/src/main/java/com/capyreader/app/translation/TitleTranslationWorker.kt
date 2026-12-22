@@ -52,57 +52,23 @@ class TitleTranslationWorker(
     private val engines by inject<TranslationEngines>()
     private val aiKeyStore by inject<AiKeyStorage>()
     private val languageDetector by inject<LanguageDetector>()
+    private val runner by inject<TitlePassRunner>()
 
     override suspend fun doWork(): Result {
-        val translator = TitleTranslator(
-            source = AccountTitleSource(account),
-            appPreferences = appPreferences,
-            engines = engines,
-            aiKeyStore = aiKeyStore,
-            records = TranslationRecords(account.database),
-            detectLanguage = { languageDetector.detect(it) },
-            isOnWifi = { applicationContext.isOnWifi() },
-        )
+        // 0.5.39: the pass and its report live in TitlePassRunner, so the settings button runs the
+        // very same pass without WorkManager, and every exit of this worker — success, failure, a
+        // worker stopped by the system — leaves its line in title_pass_report.
+        val report = runner.runAndReport() ?: return Result.retry()
 
-        return try {
-            val report = translator.run()
+        val budgetSpent = report.error == TranslationError.BUDGET
+        val unfinished = report.stoppedEarly || report.remaining > 0
+        val madeProgress = report.translatedLines > 0
 
-            // 0.5.38: the pass writes down what it did, as one short text the translation settings
-            // show verbatim. The phone's journal cannot be reached from the owner and the settings
-            // screen is one photograph away: a pass that translates nothing says here whether it
-            // was the key, the engine, the language, the cache or the deadline.
-            appPreferences.titlePassReport.set(TitlePassReportText.format(report))
-
-            // The pass left lines behind with work still to do: it stopped on its own deadline, or
-            // it went through the list and some lines are still not translated. The next chunk is
-            // chained behind this one instead of waiting for the next refresh, so a slow phone
-            // still works through the backlog pass after pass.
-            //
-            // 0.5.37: the chain is no longer tied to the deadline alone — a pass that finished its
-            // list with lines still waiting (a wave that failed, a budget edge) used to stop there
-            // and the headlines stayed original until the next refresh. What stops the chain: no
-            // line translated at all (nothing would change: no language, no engine, no lines), the
-            // daily allowance spent (the next pass would be refused the same way), and the hard cap
-            // of the pass itself.
-            val budgetSpent = report.error == TranslationError.BUDGET
-            val unfinished = report.stoppedEarly || report.remaining > 0
-            val madeProgress = report.translatedLines > 0
-
-            if (unfinished && madeProgress && !budgetSpent) {
-                enqueue(applicationContext, append = true)
-            }
-
-            Result.success()
-        } catch (e: CancellationException) {
-            // WorkManager stopping the job is not a translation failure. It used to be logged as
-            // one and answered with Result.failure(), so the pass was never retried and every
-            // attempt began again at the same first article.
-            CapyLog.info("title_translation", mapOf("why" to "CANCELLED"))
-            throw e
-        } catch (e: Exception) {
-            CapyLog.error("title_translation", e)
-            Result.retry()
+        if (unfinished && madeProgress && !budgetSpent) {
+            enqueue(applicationContext, append = true)
         }
+
+        return Result.success()
     }
 
     companion object {
@@ -1203,6 +1169,22 @@ class TitleTranslator(
 object TitlePassReportText {
     private val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
 
+    /** The one stamp shape: the queue line and a failure line carry the same one as a pass. */
+    fun stampText(at: Long = System.currentTimeMillis()): String = stamp.format(java.util.Date(at))
+
+    /**
+     * 0.5.39: a pass that threw instead of finishing. Name, message and the first stack line, so a
+     * pass that dies before its own summary still says what killed it.
+     */
+    fun failure(error: Throwable, at: Long = System.currentTimeMillis()): String {
+        val first = error.stackTraceToString().lineSequence().firstOrNull()?.trim().orEmpty()
+        val message = error.message.orEmpty().take(200).replace("\n", " ")
+
+        return "title_pass " + stamp.format(java.util.Date(at)) + "  why=FAILED" +
+            " error=" + (error::class.simpleName ?: "Throwable") +
+            " message=" + message + "\nstack " + first
+    }
+
     fun format(report: TitleTranslator.Report, at: Long = System.currentTimeMillis()): String {
         val first = buildString {
             append("title_pass ").append(stamp.format(java.util.Date(at)))
@@ -1234,5 +1216,59 @@ object TitlePassReportText {
             " elapsed_ms=" + report.elapsedMillis
 
         return listOf(first, engines, lines, cache, net).joinToString(separator = "\n")
+    }
+}
+
+
+/**
+ * 0.5.39: one pass over the headlines, run by the worker and by the settings button alike.
+ *
+ * The button exists because a pass that never reaches WorkManager and a pass that runs and finds
+ * nothing look the same on the screen: this runner runs the very same [TitleTranslator] in the
+ * screen own coroutine, writes the same `title_pass_report`, and the settings screen shows the
+ * result at once. It also writes the report when the pass throws, which the worker used to answer
+ * with `Result.retry()` and no line at all.
+ */
+class TitlePassRunner(
+    private val appPreferences: AppPreferences,
+    private val account: Account,
+    private val engines: TranslationEngines,
+    private val aiKeyStore: AiKeyStorage,
+    private val languageDetector: LanguageDetector,
+    private val isOnWifi: () -> Boolean,
+) {
+    suspend fun runAndReport(): TitleTranslator.Report? {
+        val translator = TitleTranslator(
+            source = AccountTitleSource(account),
+            appPreferences = appPreferences,
+            engines = engines,
+            aiKeyStore = aiKeyStore,
+            records = TranslationRecords(account.database),
+            detectLanguage = { languageDetector.detect(it) },
+            isOnWifi = isOnWifi,
+        )
+
+        return try {
+            val report = translator.run()
+
+            writeReport(TitlePassReportText.format(report))
+
+            report
+        } catch (e: CancellationException) {
+            writeReport(TitlePassReportText.failure(e))
+            throw e
+        } catch (e: Exception) {
+            writeReport(TitlePassReportText.failure(e))
+            CapyLog.error("title_translation", e)
+            null
+        }
+    }
+
+    private fun writeReport(text: String) {
+        try {
+            appPreferences.titlePassReport.set(text)
+        } catch (_: Throwable) {
+            // The report is a diagnostic; it must never be the reason a pass fails.
+        }
     }
 }

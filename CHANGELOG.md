@@ -8,6 +8,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.39] - 2026-12-22
+
+### Fixed
+
+- A headline no longer stays in its own language because the model renumbers its answer. The
+  headline is the one segment a request sends with a negative index (TITLE_INDEX = -1), and the
+  prompt itself taught the model that an entry looks like i:0 — a provider that answers 0, 1, 2
+  for the segments it was given as -1, 0, 1, that answers a single headline with i:0, or that drops
+  i altogether left ArticleTranslator.classify with no entry for the title. The body (indices 0, 1,
+  2) was translated and cached normally; the title was reported as a missing segment, split off and
+  asked alone, where the same answer failed the same way, so nothing was ever written into
+  translation_segments for it: the list drew the original headline through every pass and after
+  opening the article, while the article body came back translated. An answer that carries one
+  entry per segment sent but whose indices do not line up is now read in the order the segments
+  were sent, and the prompt asks for the i to be copied as it arrived.
+- The prompt names the rule: every i is copied exactly as it was given (a headline carries -1), the
+  segments are never renumbered, one entry per segment in the order given.
+
+### Added
+
+- «Перевести заголовки сейчас» in the translation settings: the same pass the worker runs, in the
+  screen coroutine and without WorkManager, writing the same title_pass_report and showing it at
+  once. It tells "the worker never starts" from "the pass runs and finds nothing".
+- The queue writes its own line into the preferences (title_queue_report, shown under «Последняя
+  постановка в очередь»): time, queued, why, the mode and the target language of the ask.
+- A pass that throws writes why=FAILED error=... message=... and the first stack line into
+  title_pass_report instead of only answering Result.retry() in silence.
+- TitleTranslationWorker is registered in Koin as every other worker of this app is (worker {});
+  WorkManager here is built by Koin factory (the default initializer is removed from the manifest),
+  so an unregistered worker relied on the reflection fallback alone.
+
 ## [0.5.38] - 2026-12-22
 
 ### Fixed

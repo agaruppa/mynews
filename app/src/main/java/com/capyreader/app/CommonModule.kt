@@ -24,6 +24,7 @@ import com.capyreader.app.translation.TranslationEngines
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.refresher.RefreshScheduler
 import com.capyreader.app.refresher.TitleTranslationQueue
+import com.capyreader.app.translation.TitlePassRunner
 import com.capyreader.app.translation.TitleTranslationWorker
 import com.jocmp.capy.Account
 import com.jocmp.capy.AccountManager
@@ -39,6 +40,7 @@ import com.jocmp.capy.translation.TranslationBudget
 import com.jocmp.capy.translation.TranslationEngine
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
+import org.koin.androidx.workmanager.dsl.worker
 import org.koin.dsl.module
 import java.util.Locale
 
@@ -143,6 +145,23 @@ internal val common = module {
     // remembered for the whole session instead of being retried on every open.
     single { TranslationCoordinator(get()) }
     single<ExternalTranslator> { TranslateIntentFallback(androidContext()) }
+    // 0.5.39: one pass over the headlines, shared by the worker and the "translate now" button.
+    single {
+        val context: Context = androidContext()
+
+        TitlePassRunner(
+            appPreferences = get(),
+            account = get(),
+            engines = get(),
+            aiKeyStore = get(),
+            languageDetector = get(),
+            isOnWifi = { context.isOnWifi() },
+        )
+    }
+    // 0.5.39: the worker is registered with Koin as every other worker of the app is. WorkManager
+    // here is built by Koin (the default initializer is removed from the manifest), so a worker
+    // its factory cannot name falls through to reflection alone; naming it removes the doubt.
+    worker { TitleTranslationWorker(get(), get()) }
     single { RefreshScheduler(get(), get()) }
     // P7: one rule for every refresh path — planned, manual, "important news".
     single {

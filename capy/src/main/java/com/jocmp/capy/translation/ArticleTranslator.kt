@@ -405,8 +405,25 @@ class ArticleTranslator(
             val byIndex = parsed.associateBy { it.index }
             val values = mutableMapOf<Int, String>()
 
-            batch.forEach { segment ->
-                val candidate = byIndex[segment.index] ?: return@forEach
+            // 0.5.39: an answer is matched on the `i` it was sent with — and the headline is sent
+            // with `i: -1`, the one index no model expects. A model that renumbers the segments
+            // (0, 1, 2 instead of -1, 0, 1), that answers a single headline with `{"i":0}` or that
+            // drops `i` altogether used to read as "no answer for that segment": the title was the
+            // only segment of a request with a negative index, so it was the only one that never
+            // came back — in the article and in the headline pass alike — while the body
+            // (0, 1, 2…) translated normally. When the answer carries one entry per segment sent
+            // but the indices do not line up, the entries are taken in the order they were sent:
+            // the segments left the phone in that order and the answer has exactly that length, so
+            // position is the one reading that cannot shift a line onto its neighbour's answer.
+            val linedUp = batch.count { byIndex.containsKey(it.index) }
+            val positional = linedUp < batch.size && parsed.size == batch.size
+
+            batch.forEachIndexed { position, segment ->
+                val candidate = if (positional) {
+                    parsed.getOrNull(position)
+                } else {
+                    byIndex[segment.index]
+                } ?: return@forEachIndexed
 
                 values[segment.index] = HtmlSegments.sanitize(
                     sourceHtml = segment.html,
@@ -504,6 +521,9 @@ class ArticleTranslator(
                 "every tag exactly where its words belong, translate only the text between the " +
                 "tags, never add, drop, rename or nest tags, and never translate tag names or " +
                 "attributes. " +
+                "The `i` of an entry is the `i` the segment was sent with: copy every `i` exactly as " +
+                "it arrived (a headline carries `-1`), never renumber the segments, and answer one " +
+                "entry per segment in the order they were given. " +
                 "Reply with JSON array `[{\"i\":0,\"h\":\"…\"}]` only."
         }
 

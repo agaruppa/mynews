@@ -263,6 +263,13 @@ class AppPreferences(context: Context) {
         get() = preferenceStore.getString("title_pass_report", "")
 
     /**
+     * 0.5.39: the last time a refresh (or the list, or an article) asked for a pass over the
+     * headlines, with the answer of the rule — `queued=true|false why=… trigger=… target=…`.
+     */
+    val titleQueueReport: Preference<String>
+        get() = preferenceStore.getString("title_queue_report", "")
+
+    /**
      * Characters of source text per local day. Zero disables the limit.
      *
      * The stored number is read through [TranslationDailyLimit.normalize]: a value that is not on

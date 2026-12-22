@@ -337,6 +337,59 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
             style = MaterialTheme.typography.titleSmall,
         )
 
+        // 0.5.39: the report, the queue line and the button stand right under the section title,
+        // first thing in the panel: in 0.5.38 they sat at the very bottom of a long scroll and the
+        // owner did not find them at all ("the line is not in the settings"). They are always drawn,
+        // "has not run yet" included.
+        // 0.5.38: what the last pass over the headlines did. Read only and never cut: the owner
+        // photographs this line when the headlines are not translated, and the numbers name the
+        // reason (no key, no engine, every line cached as same-language, an engine error, the
+        // deadline spent on reading the list).
+        Text(
+            text = stringResource(R.string.ai_settings_title_pass_report),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+
+        Text(
+            text = viewModel.titlePassReport.ifBlank {
+                stringResource(R.string.ai_settings_title_pass_report_empty)
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        // 0.5.39: when the list last asked for a pass and what the rule answered — the other half of
+        // the report above: a pass that never ran leaves the report empty, this line says why.
+        Text(
+            text = stringResource(R.string.ai_settings_title_queue_report),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+
+        Text(
+            text = viewModel.titleQueueReport.ifBlank {
+                stringResource(R.string.ai_settings_title_pass_report_empty)
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        // 0.5.39: the same pass the worker runs, right here and without WorkManager: the report
+        // above changes at once, so "the worker never starts" and "the pass finds nothing" can be
+        // told apart from this screen alone.
+        FilledTonalButton(
+            onClick = { viewModel.runTitlePass() },
+            enabled = !viewModel.titlePassRunning,
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            Text(
+                if (viewModel.titlePassRunning) {
+                    stringResource(R.string.ai_settings_title_pass_running)
+                } else {
+                    stringResource(R.string.ai_settings_title_pass_run)
+                }
+            )
+        }
+
         TranslationChoice(
             title = stringResource(R.string.ai_settings_engine_mode_title),
             value = engineModeLabel(viewModel.engineMode),
@@ -478,22 +531,6 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
             style = MaterialTheme.typography.bodyMedium,
         )
 
-        // 0.5.38: what the last pass over the headlines did. Read only and never cut: the owner
-        // photographs this line when the headlines are not translated, and the numbers name the
-        // reason (no key, no engine, every line cached as same-language, an engine error, the
-        // deadline spent on reading the list).
-        Text(
-            text = stringResource(R.string.ai_settings_title_pass_report),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-
-        Text(
-            text = viewModel.titlePassReport.ifBlank {
-                stringResource(R.string.ai_settings_title_pass_report_empty)
-            },
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 
     if (isDeleteKeyOpen) {

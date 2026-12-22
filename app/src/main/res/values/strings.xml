@@ -639,4 +639,7 @@
     <string name="article_status_write_failed">Could not save article status. Please try again.</string>
     <string name="ai_settings_title_pass_report">Last headline pass</string>
     <string name="ai_settings_title_pass_report_empty">Has not run yet</string>
+    <string name="ai_settings_title_queue_report">Last queue request</string>
+    <string name="ai_settings_title_pass_run">Translate headlines now</string>
+    <string name="ai_settings_title_pass_running">Pass running…</string>
 </resources>

@@ -4,6 +4,7 @@ import com.capyreader.app.ai.AiKeyStorage
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.preferences.TranslationEngineOption
 import com.capyreader.app.preferences.TranslationTrigger
+import com.capyreader.app.translation.TitlePassReportText
 import com.capyreader.app.translation.TranslationEngines
 import com.jocmp.capy.logging.CapyLog
 
@@ -52,6 +53,16 @@ class TitleTranslationQueue(
         if (queued) {
             enqueue()
         }
+
+        // 0.5.39: the ask itself is written down, next to the pass report, so "the pass never ran"
+        // and "the pass ran and found nothing" no longer look alike: the settings screen shows
+        // when the list last asked for a pass and what the answer was.
+        appPreferences.titleQueueReport.set(
+            "title_queue " + TitlePassReportText.stampText() +
+                " queued=" + queued + " why=" + outcome.logWord +
+                " trigger=" + appPreferences.translationTrigger.get().id +
+                " target=" + appPreferences.translationTargetLanguage.get()
+        )
 
         CapyLog.info(
             "title_translation",
