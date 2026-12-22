@@ -16,6 +16,7 @@ import com.capyreader.app.refresher.TitlePassOutcome
 import com.capyreader.app.refresher.shouldTranslateTitles
 import com.jocmp.capy.Account
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.logging.CapyLog
@@ -33,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -107,17 +109,42 @@ interface TitleSource {
      * a lookup that failed) leaves the headline to the detector.
      */
     suspend fun feedID(articleID: String): String? = null
+
+    /**
+     * 0.5.41: where a row comes from — the channel's title and the priority the server gave it.
+     * The report names the channels the rows of a pass were taken from, so "rows=300" can be read
+     * as "…MacRumors[main]=40, arXiv cs.AI[feed]=…" instead of a number to guess at. Null when the
+     * source cannot name one (a test, a lookup that failed).
+     */
+    suspend fun feedTag(feedID: String): TitleFeed? = null
 }
 
-/** The newest unread articles, the same order the list shows. */
+/** 0.5.41: a channel as the pass report names it. */
+data class TitleFeed(val title: String, val priority: String)
+
+/**
+ * Every unread article of the account, newest first, the order the lists draw them.
+ *
+ * 0.5.41: this used to be `ArticleFilter.default()` (the Articles filter, which keeps main/important
+ * feeds only) cut to the first five hundred ids of a query that had no ORDER BY at all. A folder
+ * list has drawn every priority since 0.5.36 (ArticlePagerFactory.folderSource: FeedPriority.FEED),
+ * so an arXiv channel the server marks `feed` was on the screen and never in a pass: it was dropped
+ * by the priority clause before the cap, and `remaining=0` said the pass had nothing left to do.
+ * The pass now asks for the same set a folder shows ([FeedPriority.FEED] = every priority) and for
+ * all of it: the cap on what one pass translates is the translator's, not the source's.
+ */
 class AccountTitleSource(private val account: Account) : TitleSource {
+    @Volatile
+    private var feeds: Map<String, TitleFeed>? = null
+
     override suspend fun articleIDs(): List<String> = withContext(Dispatchers.IO) {
         account.unreadArticleIDs(
             filter = ArticleFilter.default(),
             range = MarkRead.All,
             sortOrder = SortOrder.NEWEST_FIRST,
             query = null,
-        ).take(SCAN_LIMIT)
+            priority = FeedPriority.FEED,
+        )
     }
 
     override suspend fun title(articleID: String): String? = withContext(Dispatchers.IO) {
@@ -132,8 +159,14 @@ class AccountTitleSource(private val account: Account) : TitleSource {
         account.findArticle(articleID = articleID)?.feedID
     }
 
-    private companion object {
-        const val SCAN_LIMIT = 500
+    override suspend fun feedTag(feedID: String): TitleFeed? = withContext(Dispatchers.IO) {
+        val byID = feeds ?: account.feeds.first()
+            .associate { feed ->
+                feed.id to TitleFeed(title = feed.title, priority = feed.priority?.value ?: "null")
+            }
+            .also { feeds = it }
+
+        byID[feedID]
     }
 }
 
@@ -343,7 +376,10 @@ class TitleTranslator(
             error = counts.error,
             translatedLines = counts.titles + counts.summaries,
             stoppedEarly = counts.stoppedEarly,
-            remaining = counts.deferred,
+            // 0.5.41: what the cap left of the list is remaining work as well — the worker reads
+            // this number to chain the next chunk, and the cap used to end a pass with
+            // `remaining=0` while rows below the three hundredth had never been looked at.
+            remaining = counts.deferred + counts.leftoverRows,
             rows = rows.size,
             examined = counts.examined,
             sent = counts.sentLines,
@@ -363,6 +399,7 @@ class TitleTranslator(
             config = configLine(pass = pass, target = target),
             buckets = bucketsLine(counts),
             rowsFirst = counts.firstArticleID.orEmpty(),
+            rowsFeeds = rowsFeedsLine(counts),
             cache = cacheLine() + if (pruned > 0) " pruned=" + pruned else "",
         )
     }
@@ -429,7 +466,39 @@ class TitleTranslator(
             " cached_same=" + counts.cachedSame +
             " (titles=" + counts.cachedSameTitles + " summaries=" + counts.cachedSameSummaries +
             " sample=\"" + (counts.cachedSameSample ?: "-") + "\")" +
-            " rows_first=" + (counts.firstArticleID ?: "-")
+            " rows_first=" + rowsFirstText(counts) +
+            " scan_ids=" + counts.scanIDs +
+            " settled_rows=" + counts.settledRows +
+            " left_rows=" + counts.leftoverRows
+
+    /** 0.5.41: the first row of the pass — the article the list draws first and its own headline. */
+    private fun rowsFirstText(counts: Counts): String {
+        val id = counts.firstArticleID ?: return "-"
+
+        return id + " \"" + short(counts.firstTitle.orEmpty()) + "\""
+    }
+
+    /**
+     * 0.5.41: the channels the rows of the pass came from, five at most, and the priorities they
+     * carry — the answer to "rows=300: из каких лент". A channel the server marks `feed` is named
+     * here with that word, so a pass that still misses one is visible in its own report.
+     */
+    private fun rowsFeedsLine(counts: Counts): String {
+        if (counts.rowsByFeed.isEmpty()) return ""
+
+        val top = counts.rowsByFeed.entries
+            .sortedByDescending { it.value }
+            .take(FEED_ROWS_SHOWN)
+            .joinToString(separator = ", ") { (key, count) -> key + "=" + count }
+
+        val priorities = counts.rowsByPriority.entries
+            .sortedByDescending { it.value }
+            .joinToString(separator = ", ") { (key, count) -> key + "=" + count }
+
+        return "rows_feeds: top=" + top +
+            " (of " + counts.rowsByFeed.size + " channels)" +
+            " priorities: " + priorities
+    }
 
     /**
      * 0.5.40: after the pass, the cache is asked what it really holds for the headlines of the
@@ -532,12 +601,16 @@ class TitleTranslator(
         // headline: the row is skipped before the cache, the detector and the budget see it.
         val disabledFeeds = appPreferences.translationDisabledFeeds.get()
 
-        for (articleID in source.articleIDs()) {
-            if (rows.size >= MAX_TITLES) break
+        // 0.5.41: the whole unread list the source hands over — newest first, every priority, not
+        // the first five hundred ids of an unordered query.
+        val ids = source.articleIDs()
 
+        counts.scanIDs = ids.size
+
+        for ((index, articleID) in ids.withIndex()) {
             if (System.nanoTime() >= deadline) {
                 counts.stoppedEarly = true
-                counts.deferred++
+                counts.deferred += ids.size - index
 
                 break
             }
@@ -564,7 +637,42 @@ class TitleTranslator(
                 summary.takeIf { it.isNotEmpty() && it != title },
             )
 
+            // P9: one read of the cache for the lines of this article, before anything is asked
+            // of the detector. A line the cache has already settled costs nothing on this pass.
+            val statuses = cachedStatuses(
+                texts = texts,
+                target = target,
+                engine = engine.engineTag,
+            )
+
+            // 0.5.41: a row whose every line the cache has already settled (translated, already in
+            // the target language, or untranslatable by this engine) is counted and left where it
+            // is. It takes no place of the [MAX_TITLES] of this pass: the first three hundred rows
+            // of the list used to fill the pass on their own — every one of them already cached —
+            // so the pass ended with `rows=300 remaining=0` and never looked at a row below them.
+            val settled = settledLines(texts = texts, statuses = statuses, target = target)
+
+            if (settled != null) {
+                counts.settledRows++
+
+                countSettled(counts = counts, title = title, settled = settled)
+
+                continue
+            }
+
+            if (rows.size >= MAX_TITLES) {
+                // The cap is on rows with work to do. What is left of the list is the next pass's.
+                counts.leftoverRows = ids.size - index
+
+                break
+            }
+
             counts.firstArticleID = counts.firstArticleID ?: articleID
+            counts.firstTitle = counts.firstTitle ?: title
+
+            val tag = rowFeedID?.let { source.feedTag(it) }
+
+            counts.countFeed(tag = tag, feedID = rowFeedID)
 
             rows += Row(
                 articleID = articleID,
@@ -572,17 +680,66 @@ class TitleTranslator(
                 summary = summary,
                 sample = sample,
                 feedID = feedID,
-                // P9: one read of the cache for the lines of this article, before anything is asked
-                // of the detector. A line the cache has already settled costs nothing on this pass.
-                statuses = cachedStatuses(
-                    texts = texts,
-                    target = target,
-                    engine = engine.engineTag,
-                ),
+                statuses = statuses,
+                feedTitle = tag?.title.orEmpty(),
+                feedPriority = tag?.priority ?: "null",
             )
         }
 
         return rows
+    }
+
+    /**
+     * 0.5.41: the lines of a row the cache has already settled, or null when at least one of them
+     * still needs the pass. Mirrors the two rules of [prepare]: a line with no row in the cache is
+     * work, and a `SAME_LANGUAGE` row whose own letters carry none of the target's script is a
+     * wrong verdict taken back and asked again (0.5.38) — that one is work as well.
+     */
+    private fun settledLines(
+        texts: List<String>,
+        statuses: Map<String, TranslationSegmentStatus>,
+        target: String,
+    ): List<Pair<String, TranslationSegmentStatus>>? {
+        val settled = ArrayList<Pair<String, TranslationSegmentStatus>>(texts.size)
+
+        for (text in texts) {
+            val status = statuses[fragmentHash(text)] ?: return null
+
+            if (
+                status == TranslationSegmentStatus.SAME_LANGUAGE &&
+                AlphabetRules.verdict(text, target) == AlphabetVerdict.NOT_TARGET
+            ) {
+                return null
+            }
+
+            settled += text to status
+        }
+
+        return settled
+    }
+
+    /** 0.5.41: what a settled row would have counted in [prepare], counted here instead. */
+    private fun countSettled(
+        counts: Counts,
+        title: String,
+        settled: List<Pair<String, TranslationSegmentStatus>>,
+    ) {
+        counts.examined += settled.size
+
+        for ((text, status) in settled) {
+            when (status) {
+                TranslationSegmentStatus.SAME_LANGUAGE -> {
+                    counts.cachedSame++
+
+                    if (text == title) counts.cachedSameTitles++ else counts.cachedSameSummaries++
+                    counts.cachedSameSample = counts.cachedSameSample ?: short(text)
+                }
+
+                TranslationSegmentStatus.UNSUPPORTED -> counts.cachedUnsupported++
+
+                else -> Unit
+            }
+        }
     }
 
     /**
@@ -1204,6 +1361,9 @@ class TitleTranslator(
         /** The feed the row belongs to, when the row has no excerpt to tell its language by. */
         val feedID: String?,
         val statuses: Map<String, TranslationSegmentStatus>,
+        /** 0.5.41: the channel of the row and its priority, for the report's breakdown. */
+        val feedTitle: String = "",
+        val feedPriority: String = "null",
     ) {
         var decision: LanguageDecision? = null
 
@@ -1270,6 +1430,33 @@ class TitleTranslator(
         var cachedSameSummaries = 0
         var cachedSameSample: String? = null
         var firstArticleID: String? = null
+        var firstTitle: String? = null
+
+        /**
+         * 0.5.41: the scan of the list — how many unread ids the source handed over, how many rows
+         * the cache had already settled (they cost no request and take no place of the cap), and
+         * how many rows with work were left for the next pass.
+         */
+        var scanIDs = 0
+        var settledRows = 0
+        var leftoverRows = 0
+
+        /** 0.5.41: where the rows came from — channel title and priority, counted. */
+        val rowsByFeed = mutableMapOf<String, Int>()
+        val rowsByPriority = mutableMapOf<String, Int>()
+
+        fun countFeed(tag: TitleFeed?, feedID: String?) {
+            val key = when {
+                tag != null -> tag.title + "[" + tag.priority + "]"
+                feedID != null -> feedID
+                else -> "(unknown)"
+            }
+
+            rowsByFeed[key] = (rowsByFeed[key] ?: 0) + 1
+
+            val priority = tag?.priority ?: "null"
+            rowsByPriority[priority] = (rowsByPriority[priority] ?: 0) + 1
+        }
 
         var failed = 0
         var error: TranslationError? = null
@@ -1314,6 +1501,16 @@ class TitleTranslator(
             cachedSameSummaries += other.cachedSameSummaries
             cachedSameSample = cachedSameSample ?: other.cachedSameSample
             firstArticleID = firstArticleID ?: other.firstArticleID
+            firstTitle = firstTitle ?: other.firstTitle
+            scanIDs = maxOf(scanIDs, other.scanIDs)
+            settledRows += other.settledRows
+            leftoverRows = maxOf(leftoverRows, other.leftoverRows)
+            other.rowsByFeed.forEach { (key, count) ->
+                rowsByFeed[key] = (rowsByFeed[key] ?: 0) + count
+            }
+            other.rowsByPriority.forEach { (key, count) ->
+                rowsByPriority[key] = (rowsByPriority[key] ?: 0) + count
+            }
             failed += other.failed
             examined += other.examined
             batchedLines += other.batchedLines
@@ -1388,8 +1585,10 @@ class TitleTranslator(
         val config: String = "",
         /** 0.5.40: what the alphabet and the cache buckets held, one line. */
         val buckets: String = "",
-        /** 0.5.40: the first article of the rows the pass walked. */
+        /** 0.5.40: the first article of the rows the pass walked (0.5.41: id and its headline). */
         val rowsFirst: String = "",
+        /** 0.5.41: the channels and priorities the rows of the pass were taken from. */
+        val rowsFeeds: String = "",
         /** 0.5.40: the translation cache itself — rows by kind, size, oldest and newest stamp. */
         val cache: String = "",
     )
@@ -1437,6 +1636,9 @@ class TitleTranslator(
 
         /** 0.5.40: headlines traced into the pass report, and how much of one is shown. */
         const val SAMPLE_LINES = 2
+
+        /** 0.5.41: how many channels the report names under `rows_feeds:`. */
+        const val FEED_ROWS_SHOWN = 5
         const val SAMPLE_CHARS = 48
 
         /** 0.5.40: how long a translation row is kept before a pass drops it. */
@@ -1512,6 +1714,7 @@ object TitlePassReportText {
             " ui_translated=" + report.uiTranslated
 
         val tail = listOfNotNull(
+            report.rowsFeeds.takeIf { it.isNotBlank() },
             report.config.takeIf { it.isNotBlank() },
             report.buckets.takeIf { it.isNotBlank() },
             report.cache.takeIf { it.isNotBlank() },
@@ -1554,7 +1757,25 @@ class TitlePassRunner(
         return try {
             val report = translator.run()
 
-            writeReport(TitlePassReportText.format(report))
+            // 0.5.41: the pass report answers "откуда rows=300" itself — the whole unread set, the
+            // list the owner was last on, and its first headline traced to what the list draws.
+            val trace = try {
+                TitlePassTrace.lines(
+                    report = report,
+                    account = account,
+                    appPreferences = appPreferences,
+                    engines = engines,
+                    records = TranslationRecords(account.database),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                ""
+            }
+
+            val text = TitlePassReportText.format(report) + if (trace.isBlank()) "" else "\n" + trace
+
+            writeReport(text)
 
             report
         } catch (e: CancellationException) {
@@ -1574,4 +1795,122 @@ class TitlePassRunner(
             // The report is a diagnostic; it must never be the reason a pass fails.
         }
     }
+}
+
+/**
+ * 0.5.41: the two lines the pass report was missing to answer "почему видимые заголовки не
+ * переведены". The owner's list is a folder ("AI News", unread only), the pass walked the Articles
+ * filter — two different sets of articles, and nothing in the report said so.
+ *
+ * `unread:` counts the three sets: what the Articles filter holds (`default`, main/important, the
+ * set the pass used to walk), what a folder list can hold (every priority — the set the pass walks
+ * now) and what the list the owner was last on holds. `folder_sample:` takes the first article of
+ * that list and traces it the same way the pass traces its own rows: the headline, its cache key,
+ * the row the engine's cache holds for it and the text the list picks through
+ * `findByHashesAnyEngine`.
+ */
+object TitlePassTrace {
+    suspend fun lines(
+        report: TitleTranslator.Report,
+        account: Account,
+        appPreferences: AppPreferences,
+        engines: TranslationEngines,
+        records: TranslationRecords,
+    ): String {
+        val target = report.target
+
+        if (target.isBlank()) return ""
+
+        val option = engines.selectedOption(appPreferences.storedFeedEngine)
+        val engineTag = engines.engineFor(option)?.engineTag ?: return ""
+
+        val filter = try {
+            appPreferences.filter.get()
+        } catch (_: Throwable) {
+            ArticleFilter.default()
+        }
+
+        val defaultIDs = runCatching {
+            account.unreadArticleIDs(
+                filter = ArticleFilter.default(),
+                range = MarkRead.All,
+                sortOrder = SortOrder.NEWEST_FIRST,
+                query = null,
+            )
+        }.getOrDefault(emptyList())
+
+        val allIDs = runCatching {
+            account.unreadArticleIDs(
+                filter = ArticleFilter.default(),
+                range = MarkRead.All,
+                sortOrder = SortOrder.NEWEST_FIRST,
+                query = null,
+                priority = FeedPriority.FEED,
+            )
+        }.getOrDefault(emptyList())
+
+        val listIDs = runCatching {
+            account.unreadArticleIDs(
+                filter = filter,
+                range = MarkRead.All,
+                sortOrder = SortOrder.NEWEST_FIRST,
+                query = null,
+                priority = FeedPriority.FEED,
+            )
+        }.getOrDefault(emptyList())
+
+        val unread = "unread: articles_default(main,important)=" + defaultIDs.size +
+            " all_priorities=" + allIDs.size +
+            " list(" + filterName(filter) + ")=" + listIDs.size
+
+        val firstID = listIDs.firstOrNull() ?: return unread + "\nfolder_sample: none"
+
+        val article = account.findArticle(articleID = firstID)
+            ?: return unread + "\nfolder_sample: article_id=" + firstID + " found=false"
+
+        val title = article.title.trim()
+        val summary = article.summary?.trim().orEmpty()
+        val hash = fragmentHash(title)
+
+        val own = records.findSegments(
+            sourceHashes = listOf(hash),
+            targetLanguage = target,
+            engine = engineTag,
+        )[hash]
+
+        val list = records.findByHashesAnyEngine(
+            sourceHashes = listOf(hash),
+            targetLanguage = target,
+            preferredEngine = option.id,
+        )[hash]
+
+        val feed = runCatching { account.feeds.first().firstOrNull { it.id == article.feedID } }.getOrNull()
+
+        return unread + "\n" +
+            "folder_sample: filter=" + filterName(filter) +
+            " article_id=" + firstID +
+            " feed=\"" + (feed?.title.orEmpty()) + "\"[" + (feed?.priority?.value ?: "null") + "]" +
+            " title_raw=\"" + short(title) + "\"" +
+            " len=" + title.length +
+            " hash_write=" + hash.take(8) +
+            " engine_at_write=" + engineTag +
+            " engine_out=" + when {
+                own == null -> "none"
+                else -> "\"" + short(own.translatedHTML) + "\"(" + own.status.name + ")"
+            } +
+            " list_hit=" + (list != null) +
+            " list_text=" + (list?.let { "\"" + short(it) + "\"" } ?: "none") +
+            " summary_len=" + summary.length
+    }
+
+    private fun filterName(filter: ArticleFilter): String = when (filter) {
+        is ArticleFilter.Articles -> "articles/" + filter.articleStatus.name
+        is ArticleFilter.Feeds -> "feed/" + filter.feedID + "/" + filter.feedStatus.name
+        is ArticleFilter.Folders -> "folder/\"" + filter.folderTitle + "\"/" + filter.folderStatus.name
+        is ArticleFilter.SavedSearches -> "saved/" + filter.savedSearchID + "/" + filter.savedSearchStatus.name
+        is ArticleFilter.Today -> "today/" + filter.todayStatus.name
+    }
+
+    private fun short(text: String): String =
+        text.replace("\n", " ").take(TitleTranslator.SAMPLE_CHARS)
 }

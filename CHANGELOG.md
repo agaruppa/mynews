@@ -8,6 +8,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.41] - 2026-12-22
+
+### Fixed
+
+- The headline pass walks the same articles the folder list shows. `AccountTitleSource.articleIDs`
+  asked the account for `ArticleFilter.default()` — the Articles filter — and that filter reads
+  `articlesByStatus.sq`, whose `findArticleIDs` kept the hard-coded `feeds.priority IN ('main',
+  'important')`. A folder list has drawn every priority since 0.5.36
+  (`ArticlePagerFactory.folderSource`: `FeedPriority.FEED`), so a channel the server marks `feed`
+  (the arXiv cs.AI feed of the folder «AI News») was on the screen and never in a pass: it was
+  dropped by the priority clause before the pass saw it, while the report said `rows=300 …
+  remaining=0` over MacRumors rows of the main stream only. The priority is a parameter of the
+  query now (`ByArticleStatus.unreadArticleIDs`, `ArticleRecords.unreadArticleIDs`,
+  `Account.unreadArticleIDs`, default the main/important pair the Articles filter draws) and the
+  title pass asks for `FeedPriority.FEED` — every article a folder list shows.
+- The pass reads the whole unread list, not the first five hundred ids of an unordered query.
+  `findArticleIDs` had no `ORDER BY` at all and `AccountTitleSource` cut the answer at 500 ids
+  (`SCAN_LIMIT`), so what the pass walked was whatever the planner handed out; the ids now come
+  back newest first, as the list draws them, and the source hands over all of them.
+- A row the cache has already settled no longer takes one of the `MAX_TITLES` places of a pass.
+  The first three hundred rows of the list — all of them already translated or already in the
+  target language — filled a pass, it ended with `rows=300 remaining=0` and never looked at a row
+  below them; a list could be frozen that way for ever. Rows whose every line the cache has settled
+  (translated, `SAME_LANGUAGE` whose letters agree, or `UNSUPPORTED`) are counted
+  (`settled_rows=`) and skipped; the cap counts rows with work to do. A `SAME_LANGUAGE` row whose
+  letters contradict the verdict is still taken back and asked again (0.5.38).
+- `remaining=` no longer reports zero while rows are left. What the cap leaves of the list is
+  counted (`left_rows=`) and added to `remaining`, so the worker chains the next chunk instead of
+  stopping on a list that still has untranslated rows.
+- Every remaining folder path walks the priorities the folder list draws. `ArticleRecords` kept
+  `FeedPriority.CATEGORY` for a folder in four more places while the folder list and its badge have
+  used `FeedPriority.FEED` since 0.5.36: `unreadArticleIDs` ("mark all read", mark-read-on-scroll),
+  `countUnread` (the badge counted fewer articles than the list showed), `neighbors` (the next
+  article of a folder skipped its `feed`-priority channels) and `countQuotaHidden` (the quota footer
+  was counted over the wrong set). All four are `FeedPriority.FEED` now.
+
+### Added
+
+- The pass report says where its rows came from and what it was looking at: `rows_feeds: top=
+  arXiv cs.AI[feed]=37, MacRumors[main]=12 … (of N channels) priorities: feed=…, main=…`,
+  `rows_first=<article_id> "<headline>"`, `scan_ids=`, `settled_rows=`, `left_rows=`. Two more
+  lines are appended by the runner: `unread: articles_default(main,important)=… all_priorities=…
+  list(folder/"AI News"/UNREAD)=…` and `folder_sample: article_id=… feed="arXiv cs.AI"[feed]
+  title_raw=… hash_write=… engine_out=… list_hit=… list_text=…` — the first article of the list the
+  owner was last on, traced to what the list draws.
+- JVM tests: `TitleTranslationWorkerTest` — "rows the cache already holds do not take the places of
+  a pass", "what the cap left is remaining work for the next pass", "the report names the channels
+  and the priorities of the rows".
+
 ## [0.5.40] - 2026-12-22
 
 ### Fixed

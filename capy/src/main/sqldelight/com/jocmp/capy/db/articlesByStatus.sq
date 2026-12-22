@@ -131,8 +131,10 @@ WHERE article_statuses.read = 0
 AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
+-- 0.5.41: the priorities are the caller's. The Articles filter keeps main/important (the list
+-- itself does), a headline pass asks for every priority a folder list shows since 0.5.36.
 AND (article_statuses.starred = :starred OR :starred IS NULL)
-AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
+AND (feeds.priority IS NULL OR feeds.priority IN :priorities)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
@@ -155,7 +157,13 @@ AND (
         ELSE articles.published_at > before_articles.published_at
              OR (articles.published_at = before_articles.published_at AND articles.id >= :beforeArticleID)
     END
-);
+)
+-- 0.5.41: the ids come back in the order the list draws them. The query had no ORDER BY at
+-- all, so what a caller took from it (the title pass took five hundred ids) was whatever
+-- the query planner happened to hand out, and the newest rows were not among them.
+ORDER BY
+  CASE WHEN :newestFirst THEN articles.published_at ELSE -articles.published_at END DESC,
+  articles.id DESC;
 
 -- Split by sort order so the ORDER BY hits an index instead of sorting via CASE; see articlesByFeed.sq.
 articleAfterNewestFirst:

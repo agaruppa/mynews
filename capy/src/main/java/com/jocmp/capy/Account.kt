@@ -431,6 +431,8 @@ data class Account(
         since: java.time.OffsetDateTime? = null,
         ignoreQuota: Boolean = false,
         wholeHistory: Boolean = false,
+        /** 0.5.41: how far down the feed priorities the Articles filter reaches (main/important by default). */
+        priority: FeedPriority = FeedPriority.IMPORTANT,
     ): List<String> {
         return articleRecords.unreadArticleIDs(
             filter = filter,
@@ -440,6 +442,7 @@ data class Account(
             since = since,
             ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
+            priority = priority,
         )
     }
 

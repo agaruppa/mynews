@@ -590,6 +590,68 @@ class TitleTranslationWorkerTest {
         )
     }
 
+    @Test
+    fun `rows the cache already holds do not take the places of a pass`() = runTest {
+        val records = records()
+        val engine = RecordingEngine(TranslationEngineOption.MLKIT.id)
+        val cached = (1..TitleTranslator.MAX_TITLES).map { "Cached $it" }
+
+        cached.forEachIndexed { index, title ->
+            records.upsert(
+                sourceHash = fragmentHash(title),
+                targetLanguage = "ru",
+                articleID = "article-$index",
+                translatedHTML = "Перевод $index",
+                engine = engine.engineTag,
+                status = TranslationSegmentStatus.OK,
+            )
+        }
+
+        val report = translator(
+            engine = engine,
+            hasKey = false,
+            titles = cached + listOf("Fresh headline"),
+            records = records,
+        ).run()
+
+        assertEquals(listOf("Fresh headline"), engine.titles)
+        assertEquals(1, report.rows)
+        assertEquals(0, report.remaining)
+    }
+
+    @Test
+    fun `what the cap left is remaining work for the next pass`() = runTest {
+        val engine = RecordingEngine(TranslationEngineOption.MLKIT.id)
+        val titles = (1..(TitleTranslator.MAX_TITLES + 5)).map { "Headline $it" }
+
+        val report = translator(engine = engine, hasKey = false, titles = titles).run()
+
+        assertEquals(TitleTranslator.MAX_TITLES, report.rows)
+        assertEquals(5, report.remaining)
+    }
+
+    @Test
+    fun `the report names the channels and the priorities of the rows`() = runTest {
+        val engine = RecordingEngine(TranslationEngineOption.MLKIT.id)
+
+        val report = translator(
+            engine = engine,
+            hasKey = false,
+            titles = listOf("Hello", "World"),
+            feedIDs = mapOf("article-0" to "feed-a", "article-1" to "feed-b"),
+            feedTags = mapOf(
+                "feed-a" to TitleFeed(title = "arXiv cs.AI", priority = "feed"),
+                "feed-b" to TitleFeed(title = "MacRumors", priority = "main"),
+            ),
+        ).run()
+
+        assertTrue(report.rowsFeeds, report.rowsFeeds.contains("arXiv cs.AI[feed]=1"))
+        assertTrue(report.rowsFeeds, report.rowsFeeds.contains("MacRumors[main]=1"))
+        assertTrue(report.rowsFeeds, report.rowsFeeds.contains("priorities:"))
+        assertTrue(report.rowsFeeds, report.rowsFeeds.contains("feed=1"))
+        assertTrue(report.rowsFeeds, report.rowsFeeds.contains("main=1"))
+    }
+
     private fun translator(
         engine: TranslationEngine,
         hasKey: Boolean,
@@ -600,8 +662,14 @@ class TitleTranslationWorkerTest {
         records: TranslationRecords? = null,
         feedLanguages: FeedLanguageCache = FeedLanguageCache(),
         feedIDs: Map<String, String> = emptyMap(),
+        feedTags: Map<String, TitleFeed> = emptyMap(),
     ): TitleTranslator = TitleTranslator(
-        source = FakeSource(titles = titles, summaries = summaries, feedIDs = feedIDs),
+        source = FakeSource(
+            titles = titles,
+            summaries = summaries,
+            feedIDs = feedIDs,
+            feedTags = feedTags,
+        ),
         appPreferences = appPreferences,
         engines = TranslationEngines(listOf(engine)),
         aiKeyStore = FakeKeyStorage(hasKey),
@@ -650,6 +718,7 @@ class TitleTranslationWorkerTest {
         private val titles: List<String>,
         private val summaries: List<String?> = emptyList(),
         private val feedIDs: Map<String, String> = emptyMap(),
+        private val feedTags: Map<String, TitleFeed> = emptyMap(),
     ) : TitleSource {
         override suspend fun articleIDs(): List<String> = titles.indices.map { "article-$it" }
 
@@ -660,6 +729,8 @@ class TitleTranslationWorkerTest {
             summaries.getOrNull(index(articleID) ?: return null)
 
         override suspend fun feedID(articleID: String): String? = feedIDs[articleID]
+
+        override suspend fun feedTag(feedID: String): TitleFeed? = feedTags[feedID]
 
         private fun index(articleID: String): Int? =
             articleID.removePrefix("article-").toIntOrNull()

@@ -89,7 +89,7 @@ class BackgroundTranslationWorkerTest {
             every { database } returns this@BackgroundTranslationWorkerTest.database
             every { source } returns Source.LOCAL
             every { savedSearches } returns flowOf(emptyList())
-            every { unreadArticleIDs(any(), any(), any(), any(), any(), any()) } answers {
+            every { unreadArticleIDs(any(), any(), any(), any(), any(), any(), any()) } answers {
                 articles.keys.toList()
             }
             coEvery { findArticle(any()) } answers {
@@ -280,7 +280,7 @@ class BackgroundTranslationWorkerTest {
             )
         }
 
-        every { account.unreadArticleIDs(any(), any(), any(), any(), any(), any()) } returns
+        every { account.unreadArticleIDs(any(), any(), any(), any(), any(), any(), any()) } returns
             articles.keys.toList()
         coEvery { account.findArticle(any()) } answers { articles[firstArg<String>()] }
     }

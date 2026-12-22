@@ -488,7 +488,8 @@ class ArticleRecords(
                 status = filter.status,
                 query = query,
                 since = since,
-                priority = FeedPriority.CATEGORY,
+                // 0.5.41: every priority of the folder, the same set its list shows since 0.5.36.
+                priority = FeedPriority.FEED,
                 ignoreQuota = ignoreQuota,
                 wholeHistory = wholeHistory,
             )
@@ -521,7 +522,8 @@ class ArticleRecords(
     fun countQuotaHidden(filter: ArticleFilter): Flow<Long> {
         val (feedIDs, priority) = when (filter) {
             is ArticleFilter.Feeds -> listOf(filter.feedID) to FeedPriority.FEED
-            is ArticleFilter.Folders -> folderFeedIDs(filter) to FeedPriority.CATEGORY
+            // 0.5.41: the same priorities the folder list draws (FeedPriority.FEED).
+            is ArticleFilter.Folders -> folderFeedIDs(filter) to FeedPriority.FEED
             else -> return flowOf(0L)
         }
 
@@ -598,7 +600,8 @@ class ArticleRecords(
                 status = filter.status,
                 sortOrder = sortOrder,
                 since = since,
-                priority = FeedPriority.CATEGORY,
+                // 0.5.41: the next article of a folder is the next one the folder list draws.
+                priority = FeedPriority.FEED,
                 articleID = articleID,
                 query = query,
                 ignoreQuota = ignoreQuota,
@@ -636,6 +639,12 @@ class ArticleRecords(
         since: java.time.OffsetDateTime? = null,
         ignoreQuota: Boolean = false,
         wholeHistory: Boolean = false,
+        /**
+         * 0.5.41: the priorities the Articles filter reaches. The list of that filter draws
+         * main/important only (see articlesByStatus.sq), so that is the default; the headline pass
+         * asks for [FeedPriority.FEED] — every article a folder list shows.
+         */
+        priority: FeedPriority = FeedPriority.IMPORTANT,
     ): List<String> {
         val ids = when (filter) {
             is ArticleFilter.Articles -> byStatus.unreadArticleIDs(
@@ -645,6 +654,7 @@ class ArticleRecords(
                 query = query,
                 ignoreQuota = ignoreQuota,
                 wholeHistory = wholeHistory,
+                priority = priority,
             )
 
             is ArticleFilter.Feeds -> byFeed.unreadArticleIDs(
@@ -659,13 +669,17 @@ class ArticleRecords(
             )
 
             is ArticleFilter.Folders -> {
+                // 0.5.41: every priority of the folder, the same set its list shows since 0.5.36
+                // (ArticlePagerFactory.folderSource). The folder was counted and drawn with
+                // FeedPriority.FEED but walked with FeedPriority.CATEGORY, so "mark all read" and
+                // the title pass left the `feed`-priority channels of a folder out.
                 byFeed.unreadArticleIDs(
                     filter.status,
                     feedIDs = folderFeedIDs(filter),
                     range = range,
                     sortOrder = sortOrder,
                     query = query,
-                    priority = FeedPriority.CATEGORY,
+                    priority = FeedPriority.FEED,
                     ignoreQuota = ignoreQuota,
                     wholeHistory = wholeHistory,
                 )

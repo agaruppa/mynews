@@ -432,6 +432,7 @@ class ArticleScreenViewModelTest {
                 sortOrder = SortOrder.OLDEST_FIRST,
                 query = any(),
                 since = any(),
+                priority = any(),
             )
         }
         verify {
@@ -441,6 +442,7 @@ class ArticleScreenViewModelTest {
                 sortOrder = SortOrder.NEWEST_FIRST,
                 query = any(),
                 since = any(),
+                priority = any(),
             )
         }
     }

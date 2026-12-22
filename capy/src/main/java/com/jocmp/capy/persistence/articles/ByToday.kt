@@ -3,6 +3,7 @@ package com.jocmp.capy.persistence.articles
 import app.cash.sqldelight.Query
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleStatus
+import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
@@ -76,6 +77,8 @@ class ByToday(private val database: Database) {
             query = query,
             ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
+            // 0.5.41: the Today list draws the same priorities the query keeps (main/important).
+            priorities = FeedPriority.IMPORTANT.inclusivePriorities,
         )
     }
 

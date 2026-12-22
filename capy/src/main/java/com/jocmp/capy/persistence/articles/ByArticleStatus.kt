@@ -3,6 +3,7 @@ package com.jocmp.capy.persistence.articles
 import app.cash.sqldelight.Query
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleStatus
+import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
@@ -62,6 +63,13 @@ class ByArticleStatus(private val database: Database) {
         query: String?,
         ignoreQuota: Boolean = false,
         wholeHistory: Boolean = false,
+        /**
+         * 0.5.41: how far down the feed priorities this set reaches. The list of the Articles filter
+         * draws main/important only, so that is the default; a caller that has to cover what a
+         * folder list shows (every priority, see ArticlePagerFactory.folderSource) passes
+         * [FeedPriority.FEED].
+         */
+        priority: FeedPriority = FeedPriority.IMPORTANT,
     ): Query<String> {
         val (_, starred) = status.toStatusPair
         val (afterArticleID, beforeArticleID) = range.toPair
@@ -75,6 +83,7 @@ class ByArticleStatus(private val database: Database) {
             query = query,
             ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
+            priorities = priority.inclusivePriorities,
         )
     }
 

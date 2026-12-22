@@ -775,7 +775,7 @@ class ArticleViewModelTranslationTest {
 
         coEvery { account.findArticle(ARTICLE_ID) } returns russianArticle
 
-        every { account.unreadArticleIDs(any(), any(), any(), any(), any(), any()) } returns
+        every { account.unreadArticleIDs(any(), any(), any(), any(), any(), any(), any()) } returns
             listOf(ARTICLE_ID)
 
         val report = BackgroundTranslator(
