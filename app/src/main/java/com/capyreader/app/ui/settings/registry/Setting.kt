@@ -5,6 +5,7 @@ enum class Setting {
     SERVER,
     REFRESH_INTERVAL,
     REFRESH_ON_WIFI_ONLY,
+    REFRESH_ON_OPEN,
     LAST_REFRESHED,
     OPML_IMPORT,
     OPML_EXPORT,

@@ -331,6 +331,10 @@ class TitleTranslator(
     ): List<Row> {
         val rows = mutableListOf<Row>()
 
+        // 0.5.36: a feed the owner told the app not to translate sends nothing and gets no
+        // headline: the row is skipped before the cache, the detector and the budget see it.
+        val disabledFeeds = appPreferences.translationDisabledFeeds.get()
+
         for (articleID in source.articleIDs()) {
             if (rows.size >= MAX_TITLES) break
 
@@ -342,13 +346,16 @@ class TitleTranslator(
 
             val title = source.title(articleID)?.trim().orEmpty()
             val summary = source.summary(articleID)?.trim().orEmpty()
+            val rowFeedID = source.feedID(articleID)
+
+            if (rowFeedID != null && rowFeedID in disabledFeeds) continue
 
             // P10: the language of the row is decided on the headline glued to the excerpt — a bare
             // headline is too few words and a Latin product name in it read as Russian. A row with
             // no excerpt borrows the language of its own feed; until the feed has told this process
             // anything, the headline is all there is.
             val sample = if (summary.isEmpty()) title else "$title ${summary.take(SAMPLE_CHARACTERS)}"
-            val feedID = if (summary.isEmpty()) source.feedID(articleID) else null
+            val feedID = if (summary.isEmpty()) rowFeedID else null
 
             // The headline first, the excerpt second, each a segment of its own in the cache: the
             // key is the hash of the text, so an excerpt can never be read as the headline of the
@@ -820,20 +827,20 @@ class TitleTranslator(
         const val SAMPLE_CHARACTERS = 200
 
         /**
-         * 0.5.32: how many lines one shared request may carry. Forty headlines are still one call
-         * to Google or to the chat model, and an answer that cannot be trusted costs forty
-         * single requests at worst, not the whole pass. An engine with a smaller segment ceiling
-         * of its own (Google takes twenty) splits the batch into several requests itself.
+         * 0.5.32: how many lines one shared request may carry.
+         * 0.5.36: sixteen, not forty, and the characters below at 1 500. A pass writes every batch
+         * to the cache as it lands and the list re-reads it as the cache moves, so the first
+         * headlines are on the screen after one short request instead of after a request that
+         * carries the whole screen and more.
          */
-        const val BATCH_MAX_LINES = 40
+        const val BATCH_MAX_LINES = 16
 
         /**
-         * 0.5.32: the characters one shared request may carry, the paragraph markup of the extra
-         * lines included. Matched to the 3 500-character chunk ceiling of the engines: a longer
-         * text is cut into pieces of their own, and a request of a few thousand characters is
-         * answered in one round trip.
+         * 0.5.36: the characters one shared request may carry, the paragraph markup of the extra
+         * lines included. A request of a few hundred characters comes back in a second or two; the
+         * 3 500 of 0.5.32 was a request the reader waited ten seconds for.
          */
-        const val BATCH_MAX_CHARS = 3_500
+        const val BATCH_MAX_CHARS = 1_500
 
         /** What one extra line costs in markup once it is wrapped as a paragraph of the body. */
         const val PARAGRAPH_OVERHEAD = 7

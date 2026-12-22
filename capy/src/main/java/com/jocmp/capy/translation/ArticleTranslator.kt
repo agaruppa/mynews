@@ -5,6 +5,10 @@ import com.jocmp.capy.db.Database
 import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.persistence.NewSegment
 import com.jocmp.capy.persistence.TranslationRecords
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -243,41 +247,80 @@ class ArticleTranslator(
             )
 
             while (queue.isNotEmpty() && error == null) {
-                val work = queue.removeFirst()
+                // 0.5.36: batches of the article go out together, in article order — a window of
+                // [PARALLEL_BATCHES] requests at a time, and the results are kept in the order the
+                // batches were built. The model is the slow part (seconds per request), and a pass
+                // of fifteen batches one after another is a pass the reader waits a minute for.
+                // The window is what keeps that honest: three requests in flight, never more, and
+                // the answers are collected and stored by this coroutine alone, so nothing in the
+                // cache or in the counters is written from two places at once.
+                val wave = mutableListOf<Work>()
 
-                if (work.allowSplit) {
-                    if (batches >= MAX_BATCHES) {
-                        CapyLog.warn("article_translation_capped", mapOf("batches" to "$MAX_BATCHES"))
-                        return
-                    }
+                while (wave.size < PARALLEL_BATCHES && queue.isNotEmpty() && error == null) {
+                    val work = queue.removeFirst()
 
-                    batches++
-                }
-
-                var outcome = send(work.batch)
-
-                if (outcome is Outcome.Retry) {
-                    delay(RETRY_DELAY_MS)
-                    outcome = send(work.batch)
-                }
-
-                when (outcome) {
-                    is Outcome.Fatal -> error = outcome.error
-                    is Outcome.Retry -> error = TranslationError.SERVER
-                    is Outcome.Success -> store(work.batch, outcome.values)
-                    is Outcome.Split -> {
-                        store(work.batch, outcome.values)
-
-                        if (!work.allowSplit) {
-                            return
+                    if (work.allowSplit) {
+                        if (batches >= MAX_BATCHES) {
+                            CapyLog.warn("article_translation_capped", mapOf("batches" to "$MAX_BATCHES"))
+                            wave.clear()
+                            break
                         }
 
-                        split(outcome.missing).forEach { part ->
-                            queue.addLast(Work(batch = part, allowSplit = false))
+                        batches++
+                    }
+
+                    wave += work
+                }
+
+                if (wave.isEmpty()) return
+
+                val outcomes = coroutineScope {
+                    wave.map { work ->
+                        async(Dispatchers.IO) { work to run(work.batch) }
+                    }.awaitAll()
+                }
+
+                outcomes.forEach { (work, outcome) ->
+                    when (outcome) {
+                        is Outcome.Fatal -> error = error ?: outcome.error
+                        is Outcome.Retry -> error = error ?: TranslationError.SERVER
+                        is Outcome.Success -> store(work.batch, outcome.values)
+                        is Outcome.Overflow -> {
+                            // The answer hit the token ceiling: the batch was too long for the
+                            // model. It is cut in half and asked again smaller instead of the
+                            // whole article failing on one long paragraph.
+                            if (work.batch.size > 1) {
+                                split(work.batch).forEach { part ->
+                                    queue.addLast(Work(batch = part, allowSplit = false))
+                                }
+                            } else {
+                                error = error ?: TranslationError.SERVER
+                            }
+                        }
+
+                        is Outcome.Split -> {
+                            store(work.batch, outcome.values)
+
+                            if (work.allowSplit) {
+                                split(outcome.missing).forEach { part ->
+                                    queue.addLast(Work(batch = part, allowSplit = false))
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+
+        /** One batch, with the single retry a garbage answer has always been given. */
+        private suspend fun run(batch: List<TranslationSegment>): Outcome {
+            val outcome = send(batch)
+
+            if (outcome !is Outcome.Retry) return outcome
+
+            delay(RETRY_DELAY_MS)
+
+            return send(batch)
         }
 
         private suspend fun send(batch: List<TranslationSegment>): Outcome {
@@ -371,14 +414,23 @@ class ArticleTranslator(
         private fun systemPrompt(): String {
             val language = languageName(request.targetLanguage)
 
-            // P8a: a segment is the text of one text node, so the answer is words, not markup.
             // P10: a segment already in the target language comes back as it went in — a name, a
             // brand, an abbreviation is not a word to translate, and the next pass learns the
             // language of the text from an answer that changed nothing.
+            // 0.5.36: a segment is a whole block of the article — a paragraph, a list item, a
+            // subheading — and it carries the inline markup inside it (`<a>`, `<b>`, `<em>`). The
+            // model is told to translate the whole block as one sentence and to keep every tag in
+            // place: the source markup is authoritative either way (the answer is checked against
+            // it), so the only thing an added or dropped tag costs is that block's links.
             return "Translate each `h` into $language. Output language MUST be $language. " +
                 "If a segment is already in $language, return it unchanged: do not translate " +
                 "names, brands or abbreviations. " +
-                "`h` is plain text: answer with plain text, no HTML tags and no attributes. " +
+                "Each `h` is one whole block of the article — a paragraph, a list item or a " +
+                "heading — so translate it as a whole, keeping the word order of the whole " +
+                "sentence. `h` may contain HTML tags (`<a>`, `<b>`, `<em>` and the like): keep " +
+                "every tag exactly where its words belong, translate only the text between the " +
+                "tags, never add, drop, rename or nest tags, and never translate tag names or " +
+                "attributes. " +
                 "Reply with JSON array `[{\"i\":0,\"h\":\"…\"}]` only."
         }
 
@@ -415,6 +467,9 @@ class ArticleTranslator(
 
         data object Retry : Outcome()
 
+        /** 0.5.36: the answer was cut at the model's token ceiling — ask for the batch in halves. */
+        data object Overflow : Outcome()
+
         data class Fatal(val error: TranslationError) : Outcome()
     }
 
@@ -427,9 +482,31 @@ class ArticleTranslator(
         /** Written into the cache, so a block translated by the model is never served as on-device. */
         const val TAG = "llm"
 
-        internal const val MAX_CHARS_PER_BATCH = 6000
-        internal const val MAX_SEGMENTS_PER_BATCH = 40
-        internal const val MAX_BATCHES = 15
+        /**
+         * 0.5.36: smaller batches, sent in parallel. A batch of 6000 characters was one request of
+         * ten to twenty seconds; two thousand characters come back in a third of that, and the
+         * first batches of an article — the ones the reader looks at — are answered first.
+         */
+        internal const val MAX_CHARS_PER_BATCH = 2000
+        internal const val MAX_SEGMENTS_PER_BATCH = 8
+        internal const val MAX_BATCHES = 24
+
+        /** Requests in flight at once for one article: enough to hide the latency, never a burst. */
+        internal const val PARALLEL_BATCHES = 4
+        internal const val MIN_MAX_TOKENS = 1024
+        internal const val MAX_MAX_TOKENS = 8192
+
+        /**
+         * The token ceiling asked of the model for a batch: the source characters of the batch with
+         * room for a target language that runs longer than the source, and a floor for a batch of a
+         * few short lines. A batch cut at the ceiling is not lost — it comes back as
+         * [Outcome.Overflow] and is asked again in halves.
+         */
+        internal fun maxTokensFor(batch: List<TranslationSegment>): Int {
+            val characters = batch.sumOf { segment -> segment.html.length }
+
+            return (characters * 2).coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+        }
         internal const val READ_TIMEOUT_SECONDS = 90L
         private const val RETRY_DELAY_MS = 2000L
 

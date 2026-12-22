@@ -52,6 +52,10 @@ class HeldArticlesPagingSource(
             data = merged,
             prevKey = result.prevKey,
             nextKey = result.nextKey,
+            // 0.5.36: the place of the page in the list travels with it. Without these the pager
+            // assumed the page started at the very top and its offsets drifted by the held rows.
+            itemsBefore = result.itemsBefore,
+            itemsAfter = result.itemsAfter,
         )
     }
 

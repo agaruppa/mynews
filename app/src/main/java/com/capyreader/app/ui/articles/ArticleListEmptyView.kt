@@ -9,6 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import com.capyreader.app.ui.theme.CapyTheme
 fun ArticleListEmptyView(
     modifier: Modifier = Modifier,
     @StringRes message: Int = R.string.article_list_empty,
+    onRetry: (() -> Unit)? = null,
 ) {
     val tint = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
 
@@ -50,6 +52,13 @@ fun ArticleListEmptyView(
                 color = tint,
                 fontStyle = FontStyle.Italic,
             )
+            // 0.5.36: a list that could not be loaded is not "nothing to read": it says so and
+            // offers to try again instead of leaving an empty rectangle on the screen.
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) {
+                    Text(text = stringResource(R.string.article_list_retry))
+                }
+            }
         }
     }
 }
@@ -66,12 +75,14 @@ fun ArticleListEmptyView(
 fun EmptyArticleList(
     modifier: Modifier = Modifier,
     @StringRes message: Int = R.string.article_list_empty,
+    onRetry: (() -> Unit)? = null,
 ) {
     LazyColumn(modifier = modifier.fillMaxSize()) {
         item {
             ArticleListEmptyView(
                 modifier = Modifier.fillParentMaxSize(),
                 message = message,
+                onRetry = onRetry,
             )
         }
     }

@@ -73,6 +73,15 @@ class GeneralSettingsViewModel(
         refreshOnWiFiOnly = enabled
     }
 
+    /** 0.5.36: refresh the feeds when the app is opened. Off by default. */
+    var refreshOnOpen by mutableStateOf(appPreferences.refreshOnOpen.get())
+        private set
+
+    fun updateRefreshOnOpen(enabled: Boolean) {
+        appPreferences.refreshOnOpen.set(enabled)
+        refreshOnOpen = enabled
+    }
+
     var breakingNewsEnabled by mutableStateOf(appPreferences.breakingNewsEnabled.get())
         private set
 

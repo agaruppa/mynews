@@ -398,6 +398,10 @@
     <string name="freshrss_visibility_option_main">Главный поток</string>
     <string name="article_list_new_articles_pill">Новые публикации</string>
     <string name="settings_refresh_on_wifi_only">Обновлять только через Wi-Fi</string>
+    <string name="settings_refresh_on_open">Обновлять при открытии</string>
+    <string name="article_list_load_error">Не удалось загрузить список</string>
+    <string name="article_list_retry">Повторить</string>
+    <string name="feed_action_translation_disabled">Не переводить этот канал</string>
     <string name="refresh_skipped_mobile">Обновление пропущено в мобильной сети</string>
     <string name="refresh_skipped_model_download">Нужна загрузка модели перевода — подключите Wi-Fi</string>
 

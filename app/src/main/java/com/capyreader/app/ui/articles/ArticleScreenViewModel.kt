@@ -713,7 +713,15 @@ class ArticleScreenViewModel(
             }
         }
 
-        val skipInitialRefresh = account.preferences.lastRefreshedAt.get() > 0
+        // 0.5.36: "refresh on open". Until this, a device that had refreshed once never refreshed
+        // again on opening the app — only the planned refresh or a pull did. With the switch on, a
+        // pass runs on open when nothing has been refreshed for REFRESH_ON_OPEN_INTERVAL_MILLIS, so
+        // coming back to the list a minute later fetches nothing and the reader sees the list at once.
+        val lastRefreshedAt = account.preferences.lastRefreshedAt.get()
+        val refreshOnOpen = appPreferences.refreshOnOpen.get()
+        val stale = System.currentTimeMillis() / 1000 - lastRefreshedAt > REFRESH_ON_OPEN_INTERVAL_MILLIS / 1000
+
+        val skipInitialRefresh = lastRefreshedAt > 0 && !(refreshOnOpen && stale)
 
         if (skipInitialRefresh) {
             refreshInitialized = true
@@ -1565,3 +1573,10 @@ internal const val MAX_HELD_ARTICLES = 200
  */
 internal fun showsWholeHistory(query: String?, status: ArticleStatus): Boolean =
     !query.isNullOrBlank() || status == ArticleStatus.STARRED
+
+/**
+ * 0.5.36: how long "refresh on open" waits before it fetches again — fifteen minutes, the shortest
+ * interval a planned refresh already has. Opening the list, reading an article and coming back is
+ * not an excuse for a second refresh.
+ */
+private const val REFRESH_ON_OPEN_INTERVAL_MILLIS = 15 * 60 * 1000L

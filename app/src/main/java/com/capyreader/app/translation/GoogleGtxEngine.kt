@@ -348,7 +348,9 @@ class GoogleGtxEngine(
         segments.segments.forEach { segment ->
             if (translations.containsKey(segment.index)) return@forEach
 
-            if (!isWorthSending(segment.html)) {
+            // 0.5.36: a segment is a block and may carry inline markup — the check counts the
+            // letters of its words, never the letters of a tag.
+            if (!isWorthSending(HtmlSegments.blockText(segment.html))) {
                 // One letter, a number, a dash: the segment is what it is, and it is not asked for.
                 translations[segment.index] = segment.html
                 return@forEach

@@ -3,6 +3,10 @@ package com.jocmp.capy.translation
 import com.jocmp.capy.common.await
 import com.jocmp.capy.logging.CapyLog
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -91,6 +95,12 @@ private const val CHAT_COMPLETIONS_PATH = "/chat/completions"
 private const val MODELS_PATH = "/models"
 private const val VERSION_PATH = "/v1"
 private const val SCHEME_SEPARATOR = "://"
+
+/** What a provider is asked for when the caller does not say: a batch of a few thousand characters. */
+const val DEFAULT_MAX_TOKENS = 4096
+
+/** The `finish_reason` of an answer cut off at `max_tokens`. */
+private const val LENGTH_FINISH_REASON = "length"
 private val JSON = "application/json; charset=utf-8".toMediaType()
 
 /**
@@ -151,7 +161,7 @@ class LlmClient(
     suspend fun chat(
         config: LlmConfig,
         messages: List<LlmMessage>,
-        maxTokens: Int? = null,
+        maxTokens: Int? = DEFAULT_MAX_TOKENS,
     ): ChatCompletion {
         val base = normalizeEndpoint(config.endpoint)
 
@@ -188,7 +198,17 @@ class LlmClient(
                 throw LlmException(kindFor(it.code, body), it.code)
             }
 
-            return parseCompletion(body)
+            val completion = parseCompletion(body)
+
+            // 0.5.36: the answer was cut off at `max_tokens`. The JSON of a truncated answer is not
+            // a parse error of the model's making — the batch was simply too long for the ceiling
+            // — so it is reported as its own kind, and the caller splits the batch instead of
+            // spending its one retry on the same size and failing the article.
+            if (completion.finishReason?.lowercase() == LENGTH_FINISH_REASON) {
+                throw LlmException(LlmErrorKind.LENGTH)
+            }
+
+            return completion
         }
     }
 
@@ -291,25 +311,81 @@ class LlmClient(
         else -> LlmErrorKind.SERVER_ERROR
     }
 
+    /**
+     * 0.5.36: nothing a provider sends may leave here as anything but a [ChatCompletion]. A
+     * provider that answers `content` as an array of parts, or as a number, or with a shape this
+     * build does not know, used to make `jsonPrimitive` throw an `IllegalArgumentException` that no
+     * caller caught — the headline pass and the background pass both died on it. An answer that is
+     * not a string is now read for the text of its parts, and anything else is no answer at all
+     * (`content = ""`), which the caller already treats as "ask again".
+     */
     private fun parseCompletion(body: String): ChatCompletion {
-        val choices = try {
-            Json
-                .parseToJsonElement(body)
-                .jsonObject["choices"]
-                ?.jsonArray
-                ?: return ChatCompletion("", null)
+        val root = try {
+            Json.parseToJsonElement(body).jsonObject
         } catch (e: Throwable) {
             return ChatCompletion("", null)
         }
 
-        val first = choices.firstOrNull()?.jsonObject ?: return ChatCompletion("", null)
+        val choices = try {
+            root["choices"]?.jsonArray
+        } catch (e: Throwable) {
+            return ChatCompletion("", null)
+        }
 
-        val content = first["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-            ?: first["message"]?.jsonObject?.get("content")?.toString().orEmpty()
+        val first = choices?.firstOrNull()?.let { choice ->
+            try {
+                choice.jsonObject
+            } catch (e: Throwable) {
+                null
+            }
+        } ?: return ChatCompletion("", null)
 
-        val finishReason = first["finish_reason"]?.jsonPrimitive?.contentOrNull
+        val message = try {
+            first["message"]?.jsonObject
+        } catch (e: Throwable) {
+            null
+        }
+
+        val content = contentOf(message?.get("content"))
+
+        val finishReason = try {
+            first["finish_reason"]?.jsonPrimitive?.contentOrNull
+        } catch (e: Throwable) {
+            null
+        }
 
         return ChatCompletion(content = content, finishReason = finishReason)
+    }
+
+    /**
+     * The text of a `content` field: a string as it is, an array of parts joined by their `text`
+     * (the shape some OpenAI-compatible providers use), and nothing for anything else.
+     */
+    private fun contentOf(element: JsonElement?): String {
+        if (element == null) return ""
+
+        return try {
+            when (element) {
+                is JsonPrimitive -> if (element.isString) element.content else ""
+                is JsonArray -> element.mapNotNull { part -> partText(part) }.joinToString("")
+                else -> ""
+            }
+        } catch (e: Throwable) {
+            ""
+        }
+    }
+
+    private fun partText(element: JsonElement): String? = try {
+        when (element) {
+            is JsonPrimitive -> element.takeIf { it.isString }?.content
+            is JsonObject -> element["text"]?.let { text ->
+                (text as? JsonPrimitive)?.takeIf { it.isString }?.content
+            } ?: (element["content"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+            else -> null
+        }
+    } catch (e: Throwable) {
+        null
     }
 
     private fun parseModelIDs(body: String): List<String> {

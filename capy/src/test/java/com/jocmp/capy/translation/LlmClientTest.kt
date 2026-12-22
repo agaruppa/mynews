@@ -291,17 +291,79 @@ class LlmClientTest {
         assertFalse(error?.message.orEmpty().contains(apiKey))
     }
 
+    @Test
+    fun chat_asksForAMaxTokenCeilingByDefault() = runTest {
+        server.respond { _, _ -> code(200, completion) }
+
+        LlmClient(client, { apiKey }).chat(
+            config = config,
+            messages = listOf(LlmMessage("user", "hi")),
+        )
+
+        val body = server.bodies().first()
+
+        assertTrue(body.contains("\"max_tokens\""), "expected max_tokens in: $body")
+    }
+
+    @Test
+    fun chat_aTruncatedAnswerIsLengthError() = runTest {
+        val truncated = """{"choices":[{"message":{"role":"assistant","content":"[{\"i\":0,\"h\":\"обр"},"finish_reason":"length"}]}"""
+
+        server.respond { _, _ -> code(200, truncated) }
+
+        val error = runCatching {
+            LlmClient(client, { apiKey }).chat(
+                config = config,
+                messages = listOf(LlmMessage("user", "hi")),
+            )
+        }.exceptionOrNull() as? LlmException
+
+        assertEquals(expected = LlmErrorKind.LENGTH, actual = error?.kind)
+    }
+
+    @Test
+    fun chat_contentAsAnArrayOfPartsIsJoined() = runTest {
+        val parts = """{"choices":[{"message":{"role":"assistant","content":[{"type":"text","text":"от"}]},"finish_reason":"stop"}]}"""
+
+        server.respond { _, _ -> code(200, parts) }
+
+        val result = LlmClient(client, { apiKey }).chat(
+            config = config,
+            messages = listOf(LlmMessage("user", "hi")),
+        )
+
+        assertEquals(expected = "от", actual = result.content)
+    }
+
+    @Test
+    fun chat_contentThatIsNotAStringIsNoAnswerRatherThanAnException() = runTest {
+        val odd = """{"choices":[{"message":{"role":"assistant","content":42},"finish_reason":"stop"}]}"""
+
+        server.respond { _, _ -> code(200, odd) }
+
+        val result = LlmClient(client, { apiKey }).chat(
+            config = config,
+            messages = listOf(LlmMessage("user", "hi")),
+        )
+
+        assertEquals(expected = "", actual = result.content)
+    }
+
     private fun code(status: Int, body: String): Pair<Int, String> = status to body
 
     private class FakeServer : Interceptor {
         val requests = mutableListOf<Request>()
+        private val bodies = mutableListOf<String>()
 
         private var handler: (Request, String) -> Pair<Int, String> = { _, _ -> 500 to "" }
 
         fun reset() {
             requests.clear()
+            bodies.clear()
             handler = { _, _ -> 500 to "" }
         }
+
+        fun bodies(): List<String> = bodies.toList()
 
         fun respond(block: (Request, String) -> Pair<Int, String>) {
             handler = block
@@ -310,6 +372,7 @@ class LlmClientTest {
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
             requests.add(request)
+            bodies.add(okio.Buffer().also { request.body?.writeTo(it) }.readUtf8())
 
             val (status, body) = handler(request, chain.request().url.toString())
 

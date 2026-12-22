@@ -8,6 +8,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.36] - 2026-12-22
+
+### Changed
+
+- Translation is segmented by block, not by text node. A segment used to be one
+  visible text node of the body, so a sentence cut by inline markup — a link, a
+  bold word, an italic aside — went to the engine as three unrelated fragments and
+  came back with its agreement broken, and a subheading went on its own without
+  the paragraph it belongs to. A segment is now the whole content of a block
+  (`p`, `li`, `h1–h6`, `blockquote`, `td`, `dd`, `dt`, a `div` or any container
+  without block children), inline markup included, and `HtmlSegments` treats the
+  source markup as authoritative when the answer goes back in: the tags and
+  attributes of the source win, and an answer that adds or drops a tag falls back
+  to its plain words. Blocks are never mixed, images and `<br>` split a block
+  instead of entering one, `script/style/code/pre/svg` and hidden elements are
+  still skipped, and the cache table and its keys are unchanged — the hashes of
+  blocks that carry inline markup differ from 0.5.35 and those blocks are simply
+  translated once more.
+- The chat-model engine passes a `max_tokens` ceiling (twice the source
+  characters of the batch, 1024–8192) and reads `finish_reason`. An answer cut at
+  the ceiling is no longer a Fatal on the first retry: the batch is asked again in
+  halves. A provider that answers `content` as an array of parts, or as anything
+  but a string, no longer throws out of the client — the parts are joined, and
+  anything else is "no answer" that the caller already retries.
+- Faster with the chat model: article batches are smaller (2000 characters, 8
+  blocks) and go out three at a time in article order; the first batches — the
+  ones the reader looks at — come back first, and a pass of an article fits in the
+  coordinator's sixty seconds instead of running into it.
+- An engine's refusal expires after ten minutes (`TranslationCoordinator`). It
+  used to stand for the life of the coordinator, so one 429 or one timeout sent
+  every later article of the session to the next engine and there was no way back
+  but leaving the screen.
+- The daily allowance is counted under one lock and a batch that would cross the
+  limit is refused (`PreferencesTranslationBudget`): the read-modify-write lost
+  increments when two passes ran together, and a batch used to be admitted at
+  99 900 of 100 000. The counter is still one per day for every engine.
+
+### Fixed
+
+- An article list that could not be loaded is no longer an empty rectangle. The first
+  load counted only `LoadState.NotLoading` as an answer, so `LoadState.Error` left
+  the screen blank with the heading and the badge over nothing; the state now counts
+  as loaded and shows "Couldn't load the articles" with a "Try again" button
+  (`articles.retry()`).
+- A folder («Теги») shows every feed of the folder, the same set its badge counts:
+  the list asked for `main/important/category` while the badge counted all four
+  priorities, so a channel the server marks `feed` was counted and never listed.
+- The feed lookup of a folder is guarded: a throw there travelled out of the paging
+  source factory and ended as `LoadState.Error` with nothing said about it.
+- A page that puts the held rows back carries its `itemsBefore`/`itemsAfter` with it,
+  so the pager's offsets no longer drift by the held rows.
+- The article journal logs an unsupported filter instead of returning an empty list
+  in silence.
+
+### Added
+
+- "Don't translate this feed" in the feed's menu
+  (`translation_disabled_feeds`): the headline pass, the background body pass and
+  the translation on open all skip the feed — no request, no detector, no budget.
+- "Refresh on open" (`refresh_on_open`, off by default): the feeds are refreshed
+  when the app is opened, at most once in fifteen minutes, instead of only on the
+  planned refresh or a pull.
+
 ## [0.5.35] - 2026-12-17
 
 ### Fixed

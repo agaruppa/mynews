@@ -30,6 +30,8 @@ fun FeedActionMenuItems(
     onMarkAllRead: () -> Unit,
     showMarkAllRead: Boolean = true,
     showReloadIcon: Boolean = false,
+    translationDisabled: Boolean = false,
+    onToggleTranslation: () -> Unit = {},
 ) {
     if (showMarkAllRead) {
         DropdownMenuItem(
@@ -107,6 +109,22 @@ fun FeedActionMenuItems(
             onClick = onToggleUnreadBadge
         )
     }
+    // 0.5.36: the feed is left in its own language — no headline pass, no background body pass,
+    // nothing translated when one of its articles is opened.
+    val translationIcon = @Composable {
+        if (translationDisabled) {
+            Icon(Icons.Rounded.CheckBox, contentDescription = null)
+        } else {
+            Icon(Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null)
+        }
+    }
+    DropdownMenuItem(
+        trailingIcon = translationIcon,
+        text = {
+            Text(stringResource(R.string.feed_action_translation_disabled))
+        },
+        onClick = onToggleTranslation
+    )
 }
 
 @Preview

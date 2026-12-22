@@ -203,9 +203,11 @@ class MlKitTranslationEngine(
             ensureModel(translator = translator, source = source, target = target)
 
             missing.forEach { segment ->
-                // P8a: a segment is the text of one text node already, so no markup has to be
-                // stripped before ML Kit sees it.
-                val text = segment.html
+                // 0.5.36: a segment is a block and may carry inline markup; ML Kit translates
+                // plain text, so the words of the block are what it is given. The answer is plain
+                // text too, and `HtmlSegments.merge` keeps the block's own markup out of it — the
+                // links and italics of the block are lost, as the settings panel says.
+                val text = HtmlSegments.blockText(segment.html)
 
                 if (text.isBlank()) return@forEach
 

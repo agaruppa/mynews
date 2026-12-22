@@ -153,10 +153,16 @@ class BackgroundTranslator(
         var failed = 0
         var error: TranslationError? = null
 
+        // 0.5.36: a feed the owner excluded is left alone here exactly as it is in the headline pass
+        // and on open.
+        val disabledFeeds = appPreferences.translationDisabledFeeds.get()
+
         for (articleID in pendingArticleIDs()) {
             if (articles >= MAX_ARTICLES || characters >= MAX_CHARACTERS) break
 
             val article = account.findArticle(articleID = articleID) ?: continue
+
+            if (article.feedID in disabledFeeds) continue
 
             val content = article.content
 

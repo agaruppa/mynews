@@ -91,6 +91,13 @@ class AppPreferences(context: Context) {
     val refreshOnWiFiOnly: Preference<Boolean>
         get() = preferenceStore.getBoolean("refresh_on_wifi_only", false)
 
+    /**
+     * 0.5.36: refresh the feeds when the app is opened, not only when the planned refresh comes
+     * round or the reader pulls the list. False by default — the app opened on what it already had.
+     */
+    val refreshOnOpen: Preference<Boolean>
+        get() = preferenceStore.getBoolean("refresh_on_open", false)
+
     val reduceMotion: Preference<Boolean>
         get() = preferenceStore.getBoolean("reduce_motion", false)
 
@@ -290,6 +297,15 @@ class AppPreferences(context: Context) {
     /** Article ids waiting for the folder. A batch survives leaving the screen and a revoked grant. */
     val markdownExportQueue: Preference<Set<String>>
         get() = preferenceStore.getStringSet("markdown_export_queue", emptySet())
+
+    /**
+     * 0.5.36: the feeds whose text is left in its own language — no headline pass, no background
+     * body pass, no translation when an article of the feed is opened. A set of feed ids, the shape
+     * [markdownExportQueue] already has; a missing key is "no feed is excluded", so the default
+     * behaviour is untouched.
+     */
+    val translationDisabledFeeds: Preference<Set<String>>
+        get() = preferenceStore.getStringSet("translation_disabled_feeds", emptySet())
 
     /** Upper bound for what My News keeps on the device, in megabytes. */
     val storageLimitMB: Preference<Int>

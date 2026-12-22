@@ -57,6 +57,7 @@ import com.capyreader.app.ui.components.LocalSnackbarHost
 import com.capyreader.app.ui.articles.list.ArticleActionMenu
 import com.capyreader.app.ui.fixtures.PreviewKoinApplication
 import com.capyreader.app.ui.theme.CapyTheme
+import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.Account
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleFilter
@@ -312,7 +313,17 @@ private fun loadJournalIssue(
             since = since,
         )
 
-        else -> return emptyList()
+        // 0.5.36: the journal reads only the two article filters; a folder or a saved search used to
+        // come back as a silent empty list. Nothing is drawn for them — the screen does not ask —
+        // and the journal now says so instead of hiding a path that went nowhere.
+        else -> {
+            CapyLog.warn(
+                "article_journal",
+                mapOf("stage" to "unsupported_filter", "filter" to filter::class.simpleName.orEmpty())
+            )
+
+            return emptyList()
+        }
     }.executeAsList()
 
     // Only a real limit needs the arrival boundary; at zero the query is not even run. The

@@ -740,12 +740,18 @@ fun ArticleScreen(
 
                                         Box(modifier = Modifier.weight(1f)) {
                                             if (isRefreshInitialized && listLoaded && articles.itemCount == 0) {
+                                                // 0.5.36: a failed load is a message and a button, not
+                                                // an empty rectangle: the list used to show nothing at
+                                                // all while `refresh` stayed in Error for ever.
+                                                val failed = articles.loadState.refresh is LoadState.Error
+
                                                 EmptyArticleList(
-                                                    message = if (readLater) {
-                                                        R.string.article_list_empty_reading_list
-                                                    } else {
-                                                        R.string.article_list_empty
-                                                    }
+                                                    message = when {
+                                                        failed -> R.string.article_list_load_error
+                                                        readLater -> R.string.article_list_empty_reading_list
+                                                        else -> R.string.article_list_empty
+                                                    },
+                                                    onRetry = if (failed) ({ articles.retry() }) else null,
                                                 )
                                             } else if (articleListLayout == ArticleListLayout.MAGAZINE) {
                                                 MagazineArticleList(
@@ -1043,12 +1049,19 @@ fun canOpenNextFeed(
 @OptIn(FlowPreview::class)
 @Composable
 private fun rememberInitialLoad(items: LazyPagingItems<*>): Boolean {
+    // 0.5.36: an error is an answer too. A list whose first load failed never reached NotLoading,
+    // so the empty state was never drawn and the screen stayed an empty rectangle with a heading
+    // and a badge over it.
     var loaded by remember(items) {
-        mutableStateOf(items.loadState.refresh is LoadState.NotLoading)
+        mutableStateOf(
+            items.loadState.refresh is LoadState.NotLoading || items.loadState.refresh is LoadState.Error
+        )
     }
 
     LaunchedEffect(items) {
-        snapshotFlow { items.loadState.refresh }.first { it is LoadState.NotLoading }
+        snapshotFlow { items.loadState.refresh }.first {
+            it is LoadState.NotLoading || it is LoadState.Error
+        }
         loaded = true
     }
 

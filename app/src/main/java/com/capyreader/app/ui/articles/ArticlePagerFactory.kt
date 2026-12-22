@@ -2,6 +2,7 @@ package com.capyreader.app.ui.articles
 
 import androidx.paging.PagingSource
 import app.cash.sqldelight.paging3.QueryPagingSource
+import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.FeedPriority
@@ -99,10 +100,22 @@ class ArticlePagerFactory(private val database: Database) {
         ignoreQuota: Boolean,
         wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
-        val feedIDs = database
-            .taggingsQueries
-            .findFeedIDs(folderTitle = filter.folderTitle)
-            .executeAsList()
+        // 0.5.36: a throw here used to travel out of the paging source factory and end as
+        // LoadState.Error with nothing on the screen to say so. The lookup is a single indexed read
+        // and a failure now leaves an empty folder with a message instead of an exception.
+        val feedIDs = try {
+            database
+                .taggingsQueries
+                .findFeedIDs(folderTitle = filter.folderTitle)
+                .executeAsList()
+        } catch (e: Exception) {
+            CapyLog.warn(
+                "article_list",
+                mapOf("stage" to "folder_feeds", "error_type" to e::class.simpleName.orEmpty())
+            )
+
+            emptyList()
+        }
 
         return feedsSource(
             feedIDs = feedIDs,
@@ -110,7 +123,11 @@ class ArticlePagerFactory(private val database: Database) {
             query = query,
             sortOrder = sortOrder,
             since = since,
-            priority = FeedPriority.CATEGORY,
+            // 0.5.36: the folder's list takes every feed of the folder, the same set its badge
+            // counts (FeedPriority.FEED). It used to take only main/important/category, so a feed
+            // the server marks `feed` was counted in the badge and missing from the list — the
+            // badge said 48 and the list was empty.
+            priority = FeedPriority.FEED,
             ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
         )

@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class HtmlSegmentsTest {
     @Test
-    fun segmentsCollectEveryTextNode() {
+    fun segmentsCollectEveryBlock() {
         val segments = HtmlSegments.parse(
             html = "<p>One</p><h2>Two</h2><ul><li>Three</li><li>Four</li></ul>",
             title = "Title",
@@ -24,12 +24,83 @@ class HtmlSegmentsTest {
     }
 
     @Test
-    fun nestedListsGiveOneSegmentPerTextNode() {
+    fun nestedListsGiveOneSegmentPerItem() {
         val segments = HtmlSegments.parse(
             html = "<ul><li>Outer<ul><li>Inner</li></ul></li></ul>",
         )
 
         assertEquals(expected = listOf("Outer", "Inner"), actual = segments.segments.map { it.html })
+    }
+
+    @Test
+    fun aSentenceCutByInlineTagsIsOneSegment() {
+        val html = """<p>See <a href="https://example.com/a" class="link">this</a> page</p>"""
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(
+            expected = listOf("""See <a href="https://example.com/a" class="link">this</a> page"""),
+            actual = segments.segments.map { it.html },
+        )
+    }
+
+    @Test
+    fun mergeRestoresTheInlineMarkupWithTheSourceAttributes() {
+        val html = """<p>See <a href="https://example.com/a" class="link">this</a> page</p>"""
+
+        val segments = HtmlSegments.parse(html = html)
+
+        val merged = segments.merge(
+            mapOf(0 to """Посмотрите <a href="https://example.com/a">эту</a> страницу""")
+        )
+
+        assertEquals(
+            expected = """<p>Посмотрите <a href="https://example.com/a" class="link">эту</a> страницу</p>""",
+            actual = merged.html,
+        )
+    }
+
+    @Test
+    fun aBlockWithBoldWordsStaysOneSegmentAndKeepsItsBold() {
+        val html = "<p>Hello <b>world</b> again</p>"
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(expected = listOf("Hello <b>world</b> again"), actual = segments.segments.map { it.html })
+
+        val merged = segments.merge(mapOf(0 to "Привет <b>мир</b> снова"))
+
+        assertEquals(expected = "<p>Привет <b>мир</b> снова</p>", actual = merged.html)
+    }
+
+    @Test
+    fun aBlockWithTwoParagraphsIsTwoSegments() {
+        val segments = HtmlSegments.parse(
+            html = "<p>First sentence <em>of the</em> story.</p><p>Second sentence.</p>",
+        )
+
+        assertEquals(
+            expected = listOf(
+                "First sentence <em>of the</em> story.",
+                "Second sentence.",
+            ),
+            actual = segments.segments.map { it.html },
+        )
+    }
+
+    @Test
+    fun imagesAndLineBreaksSplitTheBlockAndAreKept() {
+        val html = "<div>Первый абзац<br>Второй абзац</div>"
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(
+            expected = listOf("Первый абзац", "Второй абзац"),
+            actual = segments.segments.map { it.html },
+        )
+
+        val merged = segments.merge(mapOf(0 to "First line", 1 to "Second line"))
+
+        assertEquals(expected = "<div>First line<br>Second line</div>", actual = merged.html)
     }
 
     @Test
@@ -42,6 +113,7 @@ class HtmlSegmentsTest {
 
         assertEquals(expected = listOf("Text", "tail"), actual = values)
         assertFalse(values.any { it.contains("code here") })
+        assertFalse(values.any { it.contains("inline") })
     }
 
     @Test
@@ -70,7 +142,7 @@ class HtmlSegmentsTest {
     }
 
     @Test
-    fun anIconLinkIsNoTextNode() {
+    fun anIconLinkIsNoSegment() {
         val segments = HtmlSegments.parse(
             html = "<p><a href=\"https://example.com\"><img src=\"https://example.com/a.png\"></a>" +
                 "→</p><p>Word</p>",
@@ -84,12 +156,22 @@ class HtmlSegmentsTest {
         val html = "<p>Hello <b>world</b></p><p>Second</p>"
         val segments = HtmlSegments.parse(html = html)
 
-        val merged = segments.merge(mapOf(0 to "Привет"))
+        val merged = segments.merge(mapOf(0 to "Привет <b>мир</b>"))
 
         assertEquals(
-            expected = "<p>Привет <b>world</b></p><p>Second</p>",
+            expected = "<p>Привет <b>мир</b></p><p>Second</p>",
             actual = merged.html,
         )
+    }
+
+    @Test
+    fun aPlainTextAnswerDropsTheMarkupOfTheBlockButKeepsItsWords() {
+        val html = "<p>Hello <b>world</b></p><p>Second</p>"
+        val segments = HtmlSegments.parse(html = html)
+
+        val merged = segments.merge(mapOf(0 to "Привет, мир"))
+
+        assertEquals(expected = "<p>Привет, мир</p><p>Second</p>", actual = merged.html)
     }
 
     @Test
@@ -100,22 +182,6 @@ class HtmlSegmentsTest {
 
         assertEquals(expected = "Привет", actual = merged.title)
         assertEquals(expected = "<p>Текст</p>", actual = merged.html)
-    }
-
-    @Test
-    fun mergeRewritesTheWordsAndKeepsTheMarkupAroundThem() {
-        val html = """<p>See <a href="https://example.com/a" class="link">this</a> page</p>"""
-
-        val segments = HtmlSegments.parse(html = html)
-
-        val merged = segments.merge(
-            mapOf(0 to "Посмотрите", 1 to "эту", 2 to "страницу")
-        )
-
-        assertEquals(
-            expected = """<p>Посмотрите <a href="https://example.com/a" class="link">эту</a> страницу</p>""",
-            actual = merged.html,
-        )
     }
 
     @Test
@@ -133,11 +199,11 @@ class HtmlSegmentsTest {
 
     @Test
     fun blankAnswerKeepsTheOriginalWords() {
-        val segments = HtmlSegments.parse(html = "<p>Hello</p>")
+        val segments = HtmlSegments.parse(html = "<p>Hello <b>world</b></p>")
 
         val merged = segments.merge(mapOf(0 to "  "))
 
-        assertEquals(expected = "<p>Hello</p>", actual = merged.html)
+        assertEquals(expected = "<p>Hello <b>world</b></p>", actual = merged.html)
     }
 
     @Test
@@ -172,24 +238,6 @@ class HtmlSegmentsTest {
     }
 
     @Test
-    fun aBodyInDivsAndLinesSplitByBrIsTranslatedNodeByNode() {
-        val segments = HtmlSegments.parse(
-            html = "<div>Первый абзац<br>Второй абзац</div>",
-            title = "Title",
-        )
-
-        val values = segments.segments.associate { it.index to it.html }
-
-        assertEquals(expected = "Title", actual = values[HtmlSegments.TITLE_INDEX])
-        assertEquals(expected = "Первый абзац", actual = values[0])
-        assertEquals(expected = "Второй абзац", actual = values[1])
-
-        val merged = segments.merge(mapOf(0 to "First line", 1 to "Second line"))
-
-        assertEquals(expected = "<div>First line<br>Second line</div>", actual = merged.html)
-    }
-
-    @Test
     fun plainTextSummaryIsOneBodySegment() {
         val segments = HtmlSegments.parse(html = "Просто текст без разметки.", title = "")
 
@@ -200,7 +248,7 @@ class HtmlSegmentsTest {
     }
 
     @Test
-    fun titleAndOneBodyNodeAreBothTranslated() {
+    fun titleAndOneBodyBlockAreBothTranslated() {
         val segments = HtmlSegments.parse(html = "<p>Body</p>", title = "Title")
 
         assertEquals(
@@ -218,9 +266,6 @@ class HtmlSegmentsTest {
 
     @Test
     fun aBodyInDivsIsTranslatedEvenWhenOneParagraphExists() {
-        // A feed that writes its body into `div`s and leaves one paragraph elsewhere (a caption, a
-        // credit line). The old rule saw that paragraph as the body, translated it and the title,
-        // and reported a translated article over an English body.
         val segments = HtmlSegments.parse(
             html = "<div class=\"credits\"><p>Photo: AP</p></div>" +
                 "<div class=\"story\">The first paragraph of the story runs on.<br>" +
@@ -255,6 +300,71 @@ class HtmlSegmentsTest {
         val segments = HtmlSegments.parse(html = "<div><img src=\"https://example.com/a.png\"></div>")
 
         assertTrue(segments.segments.isEmpty())
+    }
+
+    @Test
+    fun anEmptyBlockIsNotLostAndNotTranslated() {
+        val html = "<p>Hello</p><p></p><p>   </p><p>World</p>"
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(expected = listOf("Hello", "World"), actual = segments.segments.map { it.html })
+
+        val merged = segments.merge(mapOf(0 to "Привет", 1 to "Мир"))
+
+        assertEquals(
+            expected = "<p>Привет</p><p></p><p>   </p><p>Мир</p>",
+            actual = merged.html,
+        )
+    }
+
+    @Test
+    fun nestedBlocksAreNotLostWhenTheContainerIsTranslated() {
+        val html = "<div class=\"wrap\"><p>One</p><section><p>Two</p></section></div>"
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(expected = listOf("One", "Two"), actual = segments.segments.map { it.html })
+
+        val merged = segments.merge(mapOf(0 to "Один", 1 to "Два"))
+
+        assertEquals(
+            expected = "<div class=\"wrap\"><p>Один</p><section><p>Два</p></section></div>",
+            actual = merged.html,
+        )
+    }
+
+    @Test
+    fun theInlineTextBetweenBlocksIsASegmentOfItsOwn() {
+        val html = "<div>Intro<p>Para</p> tail</div>"
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(expected = listOf("Intro", "Para", "tail"), actual = segments.segments.map { it.html })
+
+        val merged = segments.merge(mapOf(0 to "Вступление", 1 to "Абзац", 2 to "хвост"))
+
+        assertEquals(
+            expected = "<div>Вступление<p>Абзац</p> хвост</div>",
+            actual = merged.html,
+        )
+    }
+
+    @Test
+    fun aTableRowIsTranslatedCellByCell() {
+        val html = "<table><tr><td>One</td><td><b>Two</b></td></tr></table>"
+
+        val segments = HtmlSegments.parse(html = html)
+
+        assertEquals(expected = listOf("One", "<b>Two</b>"), actual = segments.segments.map { it.html })
+    }
+
+    @Test
+    fun blockTextStripsTheInlineMarkup() {
+        assertEquals(
+            expected = "See this page",
+            actual = HtmlSegments.blockText("""See <a href="https://example.com">this</a> page"""),
+        )
     }
 
     @Test

@@ -46,6 +46,7 @@ import com.capyreader.app.ui.settings.panels.ReaderSwipeDownRow
 import com.capyreader.app.ui.settings.panels.ReaderSwipeUpRow
 import com.capyreader.app.ui.settings.panels.ReduceMotionRow
 import com.capyreader.app.ui.settings.panels.RefreshIntervalRow
+import com.capyreader.app.ui.settings.panels.RefreshOnOpenRow
 import com.capyreader.app.ui.settings.panels.RefreshOnWiFiOnlyRow
 import com.capyreader.app.ui.settings.panels.RemoveAccountRow
 import com.capyreader.app.ui.settings.panels.ShortenTitlesRow
@@ -72,6 +73,7 @@ fun SettingContent(
         Setting.SERVER -> AccountServerRow()
         Setting.REFRESH_INTERVAL -> RefreshIntervalRow()
         Setting.REFRESH_ON_WIFI_ONLY -> RefreshOnWiFiOnlyRow()
+        Setting.REFRESH_ON_OPEN -> RefreshOnOpenRow()
         Setting.LAST_REFRESHED -> LastRefreshedRow()
         Setting.OPML_IMPORT -> OPMLImportRow()
         Setting.OPML_EXPORT -> OPMLExportRow()

@@ -657,6 +657,8 @@ class ArticleViewModel(
         if (article?.content.isNullOrBlank()) return
         if (translationJob?.isActive == true) return
         if (targetLanguage().isBlank()) return
+        // 0.5.36: a feed the owner excluded is never translated on open either.
+        if (article?.feedID in appPreferences.translationDisabledFeeds.get()) return
 
         // 3B: a missing key and a spent allowance are not reasons to stay quiet any more — the chain
         // has Google and the on-device engine behind the chat model, and neither costs a character.

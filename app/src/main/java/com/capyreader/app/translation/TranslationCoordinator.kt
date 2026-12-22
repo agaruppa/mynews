@@ -86,17 +86,50 @@ class TranslationCoordinator(
     private val engines: TranslationEngines,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val passMillis: Long = PASS_LIMIT_MILLIS,
+    private val refusalTtlMillis: Long = REFUSAL_TTL_MILLIS,
 ) {
-    /** Refusals of this session: an engine that said no is not asked again until it is forgotten. */
-    private val refused = ConcurrentHashMap<String, FallbackReason>()
+    /**
+     * Refusals of this session: an engine that said no is not asked again until the refusal expires
+     * ([REFUSAL_TTL_MILLIS]) or is forgotten. 0.5.36: a refusal used to stand for the life of the
+     * coordinator, and the coordinator lives as long as the article screen does — one 429 or one
+     * timeout on the chat model sent every later passage of the session to the next engine, and a
+     * stand-in engine stayed in its place with no way back but leaving the screen.
+     */
+    private val refused = ConcurrentHashMap<String, Refusal>()
 
-    /** Why [option] stands refused right now, or null while it is trusted. */
-    fun refusal(option: TranslationEngineOption): FallbackReason? = refused[option.id]
+    /**
+     * Why [option] stands refused right now, or null while it is trusted. An expired refusal is
+     * dropped as it is read ([forgetExpired]).
+     */
+    fun refusal(option: TranslationEngineOption): FallbackReason? {
+        val refusal = refused[option.id] ?: return null
+
+        if (clock() < refusal.expiresAt) return refusal.reason
+
+        refused.remove(option.id, refusal)
+
+        return null
+    }
 
     /** Forgets every refusal — a fresh start, and the only way back to the picked engine. */
     fun forgetRefusals() {
         refused.clear()
     }
+
+    /** Forgets the refusals whose time is up; called before a pass so the map never grows stale. */
+    fun forgetExpired() {
+        val now = clock()
+
+        refused.entries.removeIf { (_, refusal) -> now >= refusal.expiresAt }
+    }
+
+    /** Writes a refusal down, with its own deadline. */
+    private fun refuse(option: TranslationEngineOption, reason: FallbackReason) {
+        refused[option.id] = Refusal(reason = reason, expiresAt = clock() + refusalTtlMillis)
+    }
+
+    /** One engine's refusal and the moment it stops counting. */
+    private data class Refusal(val reason: FallbackReason, val expiresAt: Long)
 
     /**
      * Translates [request] through the chain, never longer than [passMillis] in total.
@@ -114,6 +147,8 @@ class TranslationCoordinator(
             return original(request = request, reason = null)
         }
 
+        forgetExpired()
+
         val deadline = clock() + passMillis
         val source = HtmlSegments.parse(html = request.html.stripAds(), title = request.title)
         val merged = LinkedHashMap<Int, String>()
@@ -123,13 +158,13 @@ class TranslationCoordinator(
         var requests = 0
 
         for ((option, engine) in chain) {
-            refused[option.id]?.let { known ->
+            refusal(option)?.let { known ->
                 reason = reason ?: known
                 continue
             }
 
             if (!ready(option)) {
-                refused[option.id] = FallbackReason.CONFIGURATION
+                refuse(option, FallbackReason.CONFIGURATION)
                 reason = reason ?: FallbackReason.CONFIGURATION
                 continue
             }
@@ -163,7 +198,7 @@ class TranslationCoordinator(
             if (answer == null) {
                 // The engine hung or threw: the pass goes on without it, and this session knows not
                 // to wait for it again.
-                refused[option.id] = FallbackReason.UNAVAILABLE
+                refuse(option, FallbackReason.UNAVAILABLE)
                 reason = reason ?: FallbackReason.UNAVAILABLE
                 continue
             }
@@ -184,7 +219,7 @@ class TranslationCoordinator(
 
             if (translated.isEmpty()) {
                 val why = FallbackReason.of(answer.error)
-                refused[option.id] = why
+                refuse(option, why)
                 reason = reason ?: why
                 continue
             }
@@ -208,7 +243,7 @@ class TranslationCoordinator(
             // A part of the article went through and the rest did not: the refusal stands, and the
             // next engine of the chain fills in the blocks that are still missing.
             val why = FallbackReason.of(answer.error)
-            refused[option.id] = why
+            refuse(option, why)
             reason = reason ?: why
         }
 
@@ -296,5 +331,8 @@ class TranslationCoordinator(
     companion object {
         /** The whole pass — every engine of the chain together — may not take longer than this. */
         const val PASS_LIMIT_MILLIS = 60_000L
+
+        /** How long an engine's refusal counts before the engine is asked again: ten minutes. */
+        const val REFUSAL_TTL_MILLIS = 10 * 60_000L
     }
 }
