@@ -57,6 +57,22 @@ enum class TranslationError {
     EMPTY_ANSWER,
 }
 
+/**
+ * 0.5.37: what a pass has translated so far, block by block. The chat-model engine writes every
+ * finished batch into the cache as it lands and hands the article as it stands to the reader on
+ * this callback, so the screen shows the first paragraphs while the rest is still travelling
+ * instead of holding the original under a spinner. The blocks not translated yet keep their own
+ * words: the HTML is the source article with only the finished blocks replaced.
+ */
+data class TranslationProgress(
+    val html: String,
+    val title: String,
+    val translated: Int,
+    val total: Int,
+    val bodyTranslated: Int = 0,
+    val bodyTotal: Int = 0,
+)
+
 data class TranslationRequest(
     val articleID: String,
     val title: String,
@@ -68,6 +84,11 @@ data class TranslationRequest(
      * says how much of the pass was decided for free.
      */
     val skippedByAlphabet: Int = 0,
+    /**
+     * 0.5.37: called after every batch that lands in the cache, with the article as it stands.
+     * Null when the caller shows only the finished translation (a headline pass, a test).
+     */
+    val onProgress: ((TranslationProgress) -> Unit)? = null,
 )
 
 data class TranslationResult(
@@ -168,10 +189,15 @@ class ArticleTranslator(
         private var cachedSame = 0
         private var cachedUnsupported = 0
 
+        /** 0.5.37: the article of the pass — what [store] hands the caller as it goes. */
+        private var document: HtmlSegments? = null
+
         /** The cache key's engine part: one row per engine, never one engine's answer over another. */
         private val engine = TAG
 
         suspend fun run(segments: HtmlSegments): TranslationResult {
+            document = segments
+
             val missing = fillFromCache(segments)
 
             if (missing.isNotEmpty()) {
@@ -243,8 +269,13 @@ class ArticleTranslator(
 
         private suspend fun translateMissing(missing: List<TranslationSegment>) {
             val queue = ArrayDeque(
-                batches(missing).map { Work(batch = it, allowSplit = true) }
+                batchesWithFirst(missing).map { Work(batch = it, allowSplit = true) }
             )
+
+            // 0.5.37: the first batch is the small one — the headline and the first paragraphs — and
+            // it goes out on its own: the reader gets something to read after one short request
+            // instead of waiting for a whole wave of the article.
+            var lead = true
 
             while (queue.isNotEmpty() && error == null) {
                 // 0.5.36: batches of the article go out together, in article order — a window of
@@ -255,8 +286,9 @@ class ArticleTranslator(
                 // the answers are collected and stored by this coroutine alone, so nothing in the
                 // cache or in the counters is written from two places at once.
                 val wave = mutableListOf<Work>()
+                val width = if (lead) 1 else PARALLEL_BATCHES
 
-                while (wave.size < PARALLEL_BATCHES && queue.isNotEmpty() && error == null) {
+                while (wave.size < width && queue.isNotEmpty() && error == null) {
                     val work = queue.removeFirst()
 
                     if (work.allowSplit) {
@@ -273,6 +305,8 @@ class ArticleTranslator(
                 }
 
                 if (wave.isEmpty()) return
+
+                lead = false
 
                 val outcomes = coroutineScope {
                     wave.map { work ->
@@ -347,7 +381,14 @@ class ArticleTranslator(
                     LlmErrorKind.MODEL_NOT_FOUND -> Outcome.Fatal(TranslationError.MODEL_NOT_FOUND)
                     LlmErrorKind.PROVIDER_LIMIT -> Outcome.Fatal(TranslationError.PROVIDER_LIMIT)
                     LlmErrorKind.UNREACHABLE -> Outcome.Fatal(TranslationError.NETWORK)
-                    LlmErrorKind.SERVER_ERROR, LlmErrorKind.LENGTH -> Outcome.Retry
+                    // 0.5.37: an answer cut at the token ceiling is not a server failure. A batch of
+                    // several segments is asked again in halves ([Outcome.Overflow]); one segment
+                    // alone has nothing to split, and is asked once more as it is. 0.5.36 sent both
+                    // to Outcome.Retry, so a cut batch spent its one retry on the same size and the
+                    // whole batch was then lost as SERVER — the headlines of that batch with it.
+                    LlmErrorKind.LENGTH ->
+                        if (batch.size > 1) Outcome.Overflow else Outcome.Retry
+                    LlmErrorKind.SERVER_ERROR -> Outcome.Retry
                 }
             }
 
@@ -409,6 +450,38 @@ class ArticleTranslator(
                 segments = written,
                 createdAt = now(),
             )
+
+            notifyProgress()
+        }
+
+        /**
+         * 0.5.37: the article as it stands, handed to the caller after every batch that landed.
+         * The blocks not translated yet keep the source words ([HtmlSegments.merge]); the callback
+         * is the reader's, so nothing it throws may end the pass.
+         */
+        private fun notifyProgress() {
+            val callback = request.onProgress ?: return
+            val article = document ?: return
+
+            try {
+                val merged = article.merge(translations)
+
+                callback(
+                    TranslationProgress(
+                        html = merged.html,
+                        title = merged.title,
+                        translated = translations.size,
+                        total = article.segments.size,
+                        bodyTranslated = translations.keys.count { it != HtmlSegments.TITLE_INDEX },
+                        bodyTotal = article.segments.count { it.index != HtmlSegments.TITLE_INDEX },
+                    )
+                )
+            } catch (e: Exception) {
+                CapyLog.warn(
+                    "article_translation",
+                    mapOf("stage" to "progress", "error_type" to e::class.simpleName.orEmpty()),
+                )
+            }
         }
 
         private fun systemPrompt(): String {
@@ -493,21 +566,52 @@ class ArticleTranslator(
 
         /** Requests in flight at once for one article: enough to hide the latency, never a burst. */
         internal const val PARALLEL_BATCHES = 4
-        internal const val MIN_MAX_TOKENS = 1024
-        internal const val MAX_MAX_TOKENS = 8192
 
         /**
-         * The token ceiling asked of the model for a batch: the source characters of the batch with
-         * room for a target language that runs longer than the source, and a floor for a batch of a
-         * few short lines. A batch cut at the ceiling is not lost — it comes back as
-         * [Outcome.Overflow] and is asked again in halves.
+         * 0.5.37: the first batch of an article — the headline and the first two or three blocks —
+         * is cut to this, sent on its own and answered first, so the reader has something to read
+         * after one short request while the rest of the article travels in waves.
          */
-        internal fun maxTokensFor(batch: List<TranslationSegment>): Int {
-            val characters = batch.sumOf { segment -> segment.html.length }
+        internal const val FIRST_BATCH_MAX_CHARS = 800
+        internal const val FIRST_BATCH_MAX_SEGMENTS = 4
 
-            return (characters * 2).coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+        /** The blocks of the first small batch: the first blocks while they fit. Never empty. */
+        internal fun firstBatch(segments: List<TranslationSegment>): List<TranslationSegment> {
+            val head = mutableListOf<TranslationSegment>()
+            var characters = 0
+
+            segments.forEach { segment ->
+                if (head.size >= FIRST_BATCH_MAX_SEGMENTS) return@forEach
+
+                val length = segment.html.length
+
+                if (head.isNotEmpty() && characters + length > FIRST_BATCH_MAX_CHARS) return@forEach
+
+                head.add(segment)
+                characters += length
+            }
+
+            return head.ifEmpty { segments.take(1) }
         }
-        internal const val READ_TIMEOUT_SECONDS = 90L
+
+        /**
+         * Every batch of a pass in the order they are sent: the small first batch, then the rest
+         * packed as before. One block of its own is one batch, not two.
+         */
+        internal fun batchesWithFirst(segments: List<TranslationSegment>): List<List<TranslationSegment>> {
+            if (segments.isEmpty()) return emptyList()
+
+            val first = firstBatch(segments)
+            val rest = batches(segments.drop(first.size))
+
+            return listOf(first) + rest
+        }
+        /**
+         * 0.5.37: one HTTP request of a wave, not the whole article. A pass is bounded from the
+         * outside now (the coordinator's own limit, 180 s), so a single request that hangs must
+         * give up in tens of seconds instead of holding its wave for a minute and a half.
+         */
+        internal const val READ_TIMEOUT_SECONDS = 30L
         private const val RETRY_DELAY_MS = 2000L
 
         /**

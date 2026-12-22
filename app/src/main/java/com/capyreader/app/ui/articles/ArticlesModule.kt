@@ -85,6 +85,9 @@ internal val articlesModule = module {
         )
     }
     viewModel {
+        // 0.5.37: opening an article asks for a pass over the headlines too (see ArticleViewModel).
+        val titleQueue = get<com.capyreader.app.refresher.TitleTranslationQueue>()
+
         ArticleViewModel(
             account = get(),
             appPreferences = get(),
@@ -96,6 +99,7 @@ internal val articlesModule = module {
             translationEngines = get(),
             translationBudget = get(),
             translationRecords = get(),
+            requestTitlePass = { titleQueue.afterRefresh() },
         )
     }
     viewModel {

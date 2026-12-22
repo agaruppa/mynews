@@ -121,11 +121,12 @@ class ArticleTranslatorTest {
 
         val result = translator().translate(request(html))
 
-        // 0.5.36: the answer cut at the token ceiling is not a partly usable list of blocks any
-        // more — the client reports `finish_reason=length` and the batch of four is asked again as
-        // two batches of two: one request for the truncated answer and two for the halves.
+        // 0.5.37: the answer cut at the token ceiling is not a partly usable list of blocks — the
+        // client reports `finish_reason=length` and the batch of four is asked again as two batches
+        // of two: the truncated request and the two halves (0.5.36 sent the cut answer to the same
+        // retry as a server error, spent it on the same size, and lost the batch).
         assertEquals(expected = 4, actual = result.translated)
-        assertEquals(expected = 2, actual = requests())
+        assertEquals(expected = 3, actual = requests())
         assertEquals(expected = null, actual = result.error)
     }
 
@@ -151,7 +152,11 @@ class ArticleTranslatorTest {
         // 0.5.36: batches are smaller (MAX_SEGMENTS_PER_BATCH) and go out in parallel, so two full
         // batches of one block each are what a budget of one request allows. Both are the same size,
         // so the count of translated blocks is the same whichever of them the allowance let through.
+        // 0.5.37: the first batch of an article is the small one (FIRST_BATCH_MAX_SEGMENTS blocks)
+        // and it goes out alone, so a budget of one request translates exactly those blocks and
+        // the rest of the article is refused.
         val size = ArticleTranslator.MAX_SEGMENTS_PER_BATCH
+        val first = ArticleTranslator.FIRST_BATCH_MAX_SEGMENTS
         val html = (0 until size * 2).joinToString(separator = "") { "<p>word$it</p>" }
 
         budget.max = 1
@@ -162,7 +167,7 @@ class ArticleTranslatorTest {
 
         assertEquals(expected = 1, actual = requests())
         assertEquals(expected = TranslationError.BUDGET, actual = result.error)
-        assertEquals(expected = size, actual = result.translated)
+        assertEquals(expected = first, actual = result.translated)
         assertEquals(expected = size * 2, actual = result.total)
     }
 
@@ -232,6 +237,58 @@ class ArticleTranslatorTest {
 
         assertTrue(batched.all { it.size <= ArticleTranslator.MAX_SEGMENTS_PER_BATCH })
         assertEquals(expected = many.size, actual = batched.sumOf { it.size })
+    }
+
+    @Test
+    fun firstBatchIsSmallAndGoesOutFirst() = runTest {
+        // 0.5.37: twelve blocks. The small first batch takes the first four, goes out alone and
+        // lands before the rest of the article is even asked for.
+        val blocks = (0 until 12).joinToString(separator = "") { "<p>word$it</p>" }
+        val progress = mutableListOf<TranslationProgress>()
+
+        server.respondWith { _, segments -> translated(segments) }
+
+        val result = translator().translate(request(blocks).copy(onProgress = { progress += it }))
+
+        assertEquals(expected = 12, actual = result.translated)
+        assertEquals(
+            expected = ArticleTranslator.FIRST_BATCH_MAX_SEGMENTS,
+            actual = progress.first().translated,
+        )
+        assertEquals(expected = 12, actual = progress.last().translated)
+        assertEquals(
+            expected = ArticleTranslator.FIRST_BATCH_MAX_SEGMENTS,
+            actual = ArticleTranslator.batchesWithFirst((0 until 12).map { TranslationSegment(it, "word$it") })
+                .first().size,
+        )
+    }
+
+    @Test
+    fun progressKeepsTheUntranslatedBlocksInTheirOwnWords() = runTest {
+        val blocks = (0 until 12).joinToString(separator = "") { "<p>word$it</p>" }
+        val progress = mutableListOf<TranslationProgress>()
+
+        server.respondWith { _, segments -> translated(segments) }
+
+        translator().translate(request(blocks).copy(onProgress = { progress += it }))
+
+        val part = progress.first()
+
+        assertTrue(part.translated < part.total)
+        assertTrue(part.html.contains("t0"), "a translated block is in")
+        assertTrue(part.html.contains("word11"), "a block not translated yet keeps its own words")
+    }
+
+    @Test
+    fun firstBatchOfAnArticleIsCappedByCharacters() {
+        // Four long blocks do not fit the first batch: one that would cross the ceiling starts the
+        // next one, and the first batch is never empty.
+        val long = List(5) { TranslationSegment(it, "x".repeat(400)) }
+
+        val first = ArticleTranslator.firstBatch(long)
+
+        assertEquals(expected = 2, actual = first.size)
+        assertEquals(expected = 0, actual = first.first().index)
     }
 
     private fun translator() = ArticleTranslator(

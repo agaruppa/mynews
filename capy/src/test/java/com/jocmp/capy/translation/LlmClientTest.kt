@@ -292,7 +292,10 @@ class LlmClientTest {
     }
 
     @Test
-    fun chat_asksForAMaxTokenCeilingByDefault() = runTest {
+    fun chat_sendsNoMaxTokenCeilingUnlessAsked() = runTest {
+        // 0.5.37: 0.5.36 sent a fixed 4096 on every request, and a provider that spends tokens on
+        // something other than the answer (a reasoning model) cut the answer at that ceiling —
+        // which is what broke the headline pass. Nothing is sent unless the caller asks.
         server.respond { _, _ -> code(200, completion) }
 
         LlmClient(client, { apiKey }).chat(
@@ -302,7 +305,17 @@ class LlmClientTest {
 
         val body = server.bodies().first()
 
-        assertTrue(body.contains("\"max_tokens\""), "expected max_tokens in: $body")
+        assertTrue(!body.contains("\"max_tokens\""), "no ceiling unasked: $body")
+
+        LlmClient(client, { apiKey }).chat(
+            config = config,
+            messages = listOf(LlmMessage("user", "hi")),
+            maxTokens = 300,
+        )
+
+        val asked = server.bodies().last()
+
+        assertTrue(asked.contains("\"max_tokens\":300"), "a named ceiling is sent: $asked")
     }
 
     @Test

@@ -8,6 +8,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.37] - 2026-12-22
+
+### Fixed
+
+- Headlines were not translated at all. The chat-model client asks for a token ceiling of its
+  own since 0.5.36 (`max_tokens: 4096` on every request); a provider whose answer spends tokens
+  on something other than the text — a reasoning model reasons inside the same ceiling — cuts
+  the answer at it, and the client reports a cut answer as `finish_reason=length`. The article
+  pass turned that into one retry and then a server error, which the coordinator answered by
+  falling back to the next engine of the chain, so a body still came out translated; the
+  headline pass calls an engine directly, with no chain behind it, so every batch failed, nothing
+  was cached, and the list stayed in its own language pass after pass. `max_tokens` is no longer
+  sent unless a caller names a ceiling (as in 0.5.35), and an answer cut at a ceiling is no
+  longer a lost batch: a batch of several segments is asked again in halves
+  (`ArticleTranslator` `LENGTH` → `Outcome.Overflow`, the behaviour 0.5.36 described but did not
+  have — it sent `LENGTH` to the same retry as a server error, and the dead `maxTokensFor` helper
+  was never passed to the client).
+- A headline batch that fails for any other reason is no longer lost either. `TitleTranslator`
+  asks each line of the failed batch on its own — a single line is the shape the pass has always
+  translated a headline in — and a one-line request is counted as translated when the engine
+  answers with a non-blank title other than the source, not only when its own count is above
+  zero. The journal says which of the two happened: `stage=batch_error` or `stage=single_error`
+  with the error name, next to `stage=batch_mismatch`.
+
+### Changed
+
+- Headline batches go out in waves. A pass over the list sent one request at a time; a list of a
+  hundred rows was a chain of short requests that added up to most of the pass's own budget. The
+  batches of a phase now travel four at a time (`TitleTranslator.PARALLEL_BATCHES`), each on
+  `Dispatchers.IO`, each counting into its own copy of the pass's numbers which is folded back in
+  the order the batches were built — so nothing of the pass (its counts, its error, the deadline,
+  the allowance switch) is written from two coroutines at once. What a wave does is what one
+  request did before: a batch that does not come back in as many parts as it was sent is asked
+  for line by line, a spent allowance or a passed deadline ends the pass as before, and the
+  on-device engine keeps one line per request.
+- The headlines keep being worked on while the reader reads. A pass used to be asked for only
+  after a refresh; now opening an article asks for one too (`ArticleViewModel.load`), and the
+  article list asks for one when the rows it drew had no translation in the cache
+  (`TranslatedLinesSource.hasMissing`, a memory read — no query). The list asks at most once
+  every twenty seconds and WorkManager keeps a single job of that name, so the ask is cheap.
+- A pass that stops with lines still waiting chains the next one, not only when it hit its
+  deadline: the report now carries `remaining` (lines prepared and never sent), and the worker
+  chains when anything is unfinished, something was translated, and the daily allowance was not
+  the reason it stopped. A pass that translated nothing (no language, no engine, no lines) never
+  chains, so a useless loop cannot start.
+- The first batch of an article is small on purpose: the headline and the first two or three
+  blocks (at most four blocks and 800 source characters, `ArticleTranslator.firstBatch`) go out
+  alone and land first, and the rest of the article follows in the waves of 0.5.36. The order of
+  the blocks in the result is unchanged.
+- The article is shown as it is translated. The chat-model engine reports every batch that
+  landed in the cache (`TranslationRequest.onProgress`), and the reader replaces the finished
+  blocks in place while the rest keeps its own words; the top bar counts the blocks that are in
+  (`TranslationUiState.TRANSLATING(translated, total)`). The article is repainted at most three
+  times a second, and if a pass ends with nothing translated at all the article goes back to its
+  own words.
+- The coordinator's pass limit is three minutes instead of one, and the bound of a single request
+  is inside the engine: the chat model reads one request with a thirty-second timeout (was
+  ninety), Google has its own twelve seconds. A pass of ten or more batches of an article no
+  longer runs into the limit half-way and sends the rest to the next engine of the chain.
+
 ## [0.5.36] - 2026-12-22
 
 ### Changed

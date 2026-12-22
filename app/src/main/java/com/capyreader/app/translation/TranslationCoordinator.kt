@@ -329,8 +329,18 @@ class TranslationCoordinator(
     }
 
     companion object {
-        /** The whole pass — every engine of the chain together — may not take longer than this. */
-        const val PASS_LIMIT_MILLIS = 60_000L
+        /**
+         * The whole pass — every engine of the chain together — may not take longer than this.
+         *
+         * 0.5.37: three minutes, not one. The article pass keeps four requests in flight at a time
+         * over batches of two thousand characters, and a long article of ten or more batches needs
+         * more than a minute of the model's own seconds; the old limit cut such a pass mid-way and
+         * sent the rest of the article to the next engine of the chain. The per-request bound is
+         * inside the engines themselves (the chat model reads one request with a thirty-second
+         * timeout since 0.5.37, Google with its own twelve seconds), so the pass is still bounded —
+         * at the pass level, and at the level of every request it makes.
+         */
+        const val PASS_LIMIT_MILLIS = 180_000L
 
         /** How long an engine's refusal counts before the engine is asked again: ten minutes. */
         const val REFUSAL_TTL_MILLIS = 10 * 60_000L

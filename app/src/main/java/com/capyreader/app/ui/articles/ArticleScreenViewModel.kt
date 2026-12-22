@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.OffsetDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -161,11 +162,40 @@ class ArticleScreenViewModel(
 
     private var refreshJob: Job? = null
 
+    /**
+     * 0.5.37: when the list last asked for a pass over the headlines because rows were still
+     * untranslated. A row is read against the cache as it is drawn, so this runs often; the
+     * question is asked once every [TITLE_PASS_REQUEST_INTERVAL_MILLIS] at most, and a pass already
+     * queued is not queued twice (WorkManager keeps one job of that name).
+     */
+    private var lastTitlePassRequestAt = 0L
+
     var refreshSkipReason by mutableStateOf<RefreshSkipReason?>(null)
         private set
 
     fun clearRefreshSkipReason() {
         refreshSkipReason = null
+    }
+
+    /**
+     * 0.5.37: one pass over the headlines, if the list still has rows the cache does not hold. The
+     * check itself costs no query: [TranslatedLinesSource.hasMissing] reads what drawing the rows
+     * already found out.
+     */
+    private suspend fun requestTitlePassIfRowsMissing() {
+        val queue = titleQueue ?: return
+        val source = translatedLines ?: return
+
+        if (!translationEnabled()) return
+        if (!source.hasMissing()) return
+
+        val now = System.currentTimeMillis()
+
+        if (now - lastTitlePassRequestAt < TITLE_PASS_REQUEST_INTERVAL_MILLIS) return
+
+        lastTitlePassRequestAt = now
+
+        withContext(ioDispatcher) { queue.afterRefresh() }
     }
 
     /** The list's own queries, for the one list built in Kotlin rather than by a pager. */
@@ -691,6 +721,18 @@ class ArticleScreenViewModel(
                     delay(syncFlushInterval)
                     withIOContext { account.sendArticleStatus() }
                 }
+            }
+        }
+
+        // 0.5.37: the headlines keep being translated while the list is on screen. A pass used to
+        // start only after a refresh, so a list whose pass stopped half-way (its own time, the
+        // allowance, a failed wave) stayed half original until the next refresh. Here the cache is
+        // asked whether the rows the list drew had a translation at all — the answer is already in
+        // memory from drawing them — and a pass is asked for when some did not.
+        viewModelScope.launch {
+            translationTicks.collect {
+                delay(TITLE_PASS_CHECK_DELAY_MILLIS)
+                requestTitlePassIfRowsMissing()
             }
         }
 
@@ -1502,6 +1544,16 @@ class ArticleScreenViewModel(
 
         /** The very first tick is not held back: an empty window would delay the first page. */
         const val FIRST_TRANSLATION_TICK_MS = 0L
+
+        /**
+         * 0.5.37: how long the list waits after the cache moved (or after it opened) before it asks
+         * whether a pass over the headlines is needed — the rows have to be read against the cache
+         * first, and that happens as they are drawn.
+         */
+        const val TITLE_PASS_CHECK_DELAY_MILLIS = 1_500L
+
+        /** The least time between two such asks: a pass already queued is not queued again. */
+        const val TITLE_PASS_REQUEST_INTERVAL_MILLIS = 20_000L
     }
 }
 

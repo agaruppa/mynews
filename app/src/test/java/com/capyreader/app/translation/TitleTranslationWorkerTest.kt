@@ -574,6 +574,22 @@ class TitleTranslationWorkerTest {
         assertTrue("no line is packed into the body", engine.requests.all { it.html.isEmpty() })
     }
 
+    @Test
+    fun `batches of a long list travel in a wave, not one after another`() = runTest {
+        val engine = SlowBatchingEngine(GoogleGtxEngine.TAG)
+        val titles = (0 until 60).map { "Headline number $it of the list" }
+
+        val report = translator(engine = engine, hasKey = false, titles = titles).run()
+
+        assertEquals(60, report.titles)
+        // Batches of at most BATCH_MAX_CHARS characters: five requests for sixty lines.
+        assertTrue("requests=${engine.requests.size}", engine.requests.size in 4..6)
+        assertTrue(
+            "at most ${engine.maxInFlight} requests were in flight at once",
+            engine.maxInFlight >= 2,
+        )
+    }
+
     private fun translator(
         engine: TranslationEngine,
         hasKey: Boolean,
@@ -708,6 +724,50 @@ class TitleTranslationWorkerTest {
                 translated = 1 + rest.size,
                 total = 1 + rest.size,
             )
+        }
+    }
+
+    /**
+     * 0.5.37: a batching engine that counts how many requests are in flight at once. It sleeps on
+     * real time (the pass runs its wave on Dispatchers.IO), so a wave that really is parallel shows
+     * as more than one request at a time.
+     */
+    private class SlowBatchingEngine(private val tag: String) : TranslationEngine {
+        val requests = java.util.Collections.synchronizedList(mutableListOf<TranslationRequest>())
+
+        private val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
+
+        private val peak = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val maxInFlight: Int
+            get() = peak.get()
+
+        override val engineTag: String = tag
+
+        override suspend fun translate(request: TranslationRequest): TranslationResult {
+            val current = inFlight.incrementAndGet()
+
+            peak.updateAndGet { maxOf(it, current) }
+
+            requests += request
+
+            kotlinx.coroutines.delay(WAVE_DELAY_MILLIS)
+
+            inFlight.decrementAndGet()
+
+            val count = Regex("<p>").findAll(request.html).count()
+            val rest = if (count == 0) emptyList() else TitleBatch.parts(request.html, count).orEmpty()
+
+            return TranslationResult(
+                html = rest.joinToString(separator = "") { line -> "<p>переведено: $line</p>" },
+                title = "переведено: ${request.title}",
+                translated = 1 + rest.size,
+                total = 1 + rest.size,
+            )
+        }
+
+        private companion object {
+            const val WAVE_DELAY_MILLIS = 80L
         }
     }
 

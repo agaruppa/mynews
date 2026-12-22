@@ -36,9 +36,12 @@ import com.jocmp.capy.translation.HtmlSegments
 import com.jocmp.capy.translation.LlmConfig
 import com.jocmp.capy.translation.TranslationBudget
 import com.jocmp.capy.translation.TranslationError
+import com.jocmp.capy.translation.TranslationProgress
 import com.jocmp.capy.translation.TranslationRequest
 import com.jocmp.capy.translation.fragmentHash
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
@@ -74,6 +77,12 @@ class ArticleViewModel(
      * default, so the reader is one object away from the whole fallback.
      */
     private val translationCoordinator: TranslationCoordinator = TranslationCoordinator(translationEngines),
+    /**
+     * 0.5.37: a pass over the headlines when an article opens and the list still has lines the
+     * cache does not hold ([com.capyreader.app.refresher.TitleTranslationQueue]). Null when the
+     * module that owns the queue is not there — a test, a preview.
+     */
+    private val requestTitlePass: (() -> Unit)? = null,
 ) : AndroidViewModel(application) {
     private var fullContentJob: Job? = null
     private val statusMutex = Mutex()
@@ -138,6 +147,13 @@ class ArticleViewModel(
     /** The article an automatic translation already ran for, so a return to it does not repeat. */
     private var autoTranslatedID: String? = null
 
+    /**
+     * 0.5.37: when the article on screen was last repainted with a partial translation. The chat
+     * model hands its batches over as they land; repainting on every one of twenty batches would
+     * re-flatten the article twenty times for no gain.
+     */
+    private var lastProgressDisplayAt = 0L
+
     var translationState by mutableStateOf<TranslationUiState>(TranslationUiState.NONE)
         private set
 
@@ -191,6 +207,13 @@ class ArticleViewModel(
         loadJob = viewModelScope.launchIO {
             val loaded = buildArticle(articleID) ?: return@launchIO
             if (!display(loaded, visit = visit, preserveStatus = false)) return@launchIO
+
+            // 0.5.37: the headlines of the list keep being worked on while the reader reads an
+            // article. A pass used to be asked for only after a refresh, so a pass that stopped
+            // half-way left the rest of the list in its own language until the next refresh came.
+            // The queue itself refuses when nothing can run (no engine, no key, no target
+            // language), and a pass whose lines are all in the cache sends nothing.
+            requestTitlePassIfEnabled()
 
             // Opening is not reading: the status moves only under the mode the owner picked.
             if (appPreferences.articleListOptions.markReadOnOpen.get() == MarkReadOnOpen.IMMEDIATELY) {
@@ -515,20 +538,47 @@ class ArticleViewModel(
                 translationState = TranslationUiState.TRANSLATING(0, 1)
             }
 
+            // 0.5.37: the article is shown as it is translated, batch by batch. The engine hands
+            // every batch that landed in the cache over on the request's callback; the batches not
+            // translated yet keep the source words (the HTML comes from the engine already merged),
+            // and the indicator counts the blocks of the article that are in.
+            val progress = Channel<TranslationProgress>(Channel.CONFLATED)
+            var shownPartial = false
+
             // 3B: one door. The chain tries the picked engine, then the other online engine, then
             // the on-device one, and the article comes back translated by whoever answered first.
-            val outcome = translationCoordinator.translate(
-                requested = option,
-                request = TranslationRequest(
-                    articleID = source.id,
-                    title = source.title,
-                    html = source.content,
-                    targetLanguage = target,
-                    detectedLanguage = if (translateEverything) null else decision?.language,
-                    skippedByAlphabet = if (decision?.byAlphabet == true) 1 else 0,
-                ),
-                ready = { candidate -> !needsModelConfig(candidate) || llmReady },
-            )
+            val outcome = coroutineScope {
+                val painter = launch {
+                    for (update in progress) {
+                        if (applyTranslationProgress(update, source = source, generation = generation, visit = visit, target = target)) {
+                            shownPartial = true
+                        }
+                    }
+                }
+
+                val answer = try {
+                    translationCoordinator.translate(
+                        requested = option,
+                        request = TranslationRequest(
+                            articleID = source.id,
+                            title = source.title,
+                            html = source.content,
+                            targetLanguage = target,
+                            detectedLanguage = if (translateEverything) null else decision?.language,
+                            skippedByAlphabet = if (decision?.byAlphabet == true) 1 else 0,
+                            onProgress = { update -> progress.trySend(update) },
+                        ),
+                        ready = { candidate -> !needsModelConfig(candidate) || llmReady },
+                    )
+                } finally {
+                    // Closed before the last display below: every partial the engine handed over is
+                    // painted (or skipped by the throttle) before the finished article replaces it.
+                    progress.close()
+                    painter.join()
+                }
+
+                answer
+            }
 
             val result = outcome.result
 
@@ -543,6 +593,11 @@ class ArticleViewModel(
                     language = target,
                 )
                 if (!published) return@launchIO
+            } else if (shownPartial) {
+                // The engine showed part of the article and then failed altogether: what is on
+                // screen is not the answer, so the article goes back to its own words and the
+                // state below says there was no translation.
+                display(source, generation = generation, visit = visit, language = target)
             }
 
             val failure = result.error
@@ -641,6 +696,54 @@ class ArticleViewModel(
         }
     }
 
+    /** 0.5.37: asks the queue for a pass over the headlines, when a pass can run at all. */
+    private fun requestTitlePassIfEnabled() {
+        val request = requestTitlePass ?: return
+
+        if (!translationEnabled) return
+        if (targetLanguage().isBlank()) return
+        if (translationJobIsAuto && sameLanguageAnswered) return
+
+        request()
+    }
+
+    /**
+     * 0.5.37: one partial answer of the model while the rest of the article is still travelling.
+     * The blocks already translated are shown in their places, the rest keep their own words (the
+     * engine sends the article merged with the source), the bar says how many blocks of how many
+     * are in. Returns whether the article was repainted, so the caller can put it back to the
+     * original when the pass ends with nothing translated at all.
+     */
+    private suspend fun applyTranslationProgress(
+        progress: TranslationProgress,
+        source: Article,
+        generation: Long,
+        visit: Long,
+        target: String,
+    ): Boolean {
+        if (progress.translated <= 0) return false
+
+        withUIContextIfCurrent(generation) {
+            translationState = TranslationUiState.TRANSLATING(
+                translated = progress.translated,
+                total = maxOf(progress.total, 1),
+            )
+        }
+
+        val now = System.currentTimeMillis()
+
+        if (now - lastProgressDisplayAt < PROGRESS_DISPLAY_INTERVAL_MILLIS) return false
+
+        lastProgressDisplayAt = now
+
+        return display(
+            source.copy(title = progress.title, content = progress.html),
+            generation = generation,
+            visit = visit,
+            language = target,
+        )
+    }
+
     /**
      * Translates once, when the article opens, if the owner asked for it: the switch is on, a key
      * and a model are set, and today's budget has room. The whole article has to be there first:
@@ -735,6 +838,7 @@ class ArticleViewModel(
         translationGeneration++
         sameLanguageAnswered = false
         originalArticle = null
+        lastProgressDisplayAt = 0L
         translationState = TranslationUiState.NONE
         translationEvent = null
         translationNotice = null
@@ -953,6 +1057,9 @@ internal fun richerContent(
 
     return if (extracted < visibleTextLength(feedContent)) feedContent else extractedContent
 }
+
+/** 0.5.37: the least time between two repaints of the article with a partial translation. */
+private const val PROGRESS_DISPLAY_INTERVAL_MILLIS = 350L
 
 private val HTML_TAG = Regex("<[^>]*>")
 private val WHITESPACE = Regex("\\s+")

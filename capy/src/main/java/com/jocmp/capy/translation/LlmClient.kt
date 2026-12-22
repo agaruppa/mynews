@@ -96,9 +96,6 @@ private const val MODELS_PATH = "/models"
 private const val VERSION_PATH = "/v1"
 private const val SCHEME_SEPARATOR = "://"
 
-/** What a provider is asked for when the caller does not say: a batch of a few thousand characters. */
-const val DEFAULT_MAX_TOKENS = 4096
-
 /** The `finish_reason` of an answer cut off at `max_tokens`. */
 private const val LENGTH_FINISH_REASON = "length"
 private val JSON = "application/json; charset=utf-8".toMediaType()
@@ -161,7 +158,16 @@ class LlmClient(
     suspend fun chat(
         config: LlmConfig,
         messages: List<LlmMessage>,
-        maxTokens: Int? = DEFAULT_MAX_TOKENS,
+        /**
+         * 0.5.37: nothing is sent unless the caller asks. 0.5.36 defaulted this to a fixed 4096, so
+         * every request carried `max_tokens: 4096` — and a provider whose answer spends tokens on
+         * something other than the text (a reasoning model reasons inside the same ceiling) cut the
+         * answer at that ceiling. The cut is what broke the headlines: `finish_reason=length` became
+         * an error, the batch was lost, and the headline pass — the one path that calls an engine
+         * directly, with no fallback chain — translated nothing at all. 0.5.35 sent no field and
+         * worked; the field is asked for only where a caller names a ceiling of its own.
+         */
+        maxTokens: Int? = null,
     ): ChatCompletion {
         val base = normalizeEndpoint(config.endpoint)
 

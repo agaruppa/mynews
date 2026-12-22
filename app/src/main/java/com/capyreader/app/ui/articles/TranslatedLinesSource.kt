@@ -23,6 +23,13 @@ internal class TranslatedLinesSource(
     private val engine: () -> String,
 ) {
     private val mutex = Mutex()
+
+    /**
+     * 0.5.37: rows read since the cache last moved that the cache had no line for — a cheap sign
+     * that the list still has headlines (or excerpts) to translate. Nothing is read from the
+     * database here: the rows were looked up on their own way through [lines].
+     */
+    suspend fun hasMissing(): Boolean = mutex.withLock { absent.isNotEmpty() }
     private var loadedFor: String? = null
     private var loadedGeneration: Long? = null
     private val found = mutableMapOf<String, String>()

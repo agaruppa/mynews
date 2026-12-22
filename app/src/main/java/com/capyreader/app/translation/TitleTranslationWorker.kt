@@ -28,6 +28,9 @@ import com.jocmp.capy.translation.TranslationSegmentStatus
 import com.jocmp.capy.translation.fragmentHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -63,10 +66,22 @@ class TitleTranslationWorker(
         return try {
             val report = translator.run()
 
-            if (report.stoppedEarly && report.translatedLines > 0) {
-                // The pass stopped on its own budget with the list unfinished. The next chunk is
-                // chained behind this one instead of waiting for the next refresh, so a slow
-                // phone still works through the backlog pass after pass.
+            // The pass left lines behind with work still to do: it stopped on its own deadline, or
+            // it went through the list and some lines are still not translated. The next chunk is
+            // chained behind this one instead of waiting for the next refresh, so a slow phone
+            // still works through the backlog pass after pass.
+            //
+            // 0.5.37: the chain is no longer tied to the deadline alone — a pass that finished its
+            // list with lines still waiting (a wave that failed, a budget edge) used to stop there
+            // and the headlines stayed original until the next refresh. What stops the chain: no
+            // line translated at all (nothing would change: no language, no engine, no lines), the
+            // daily allowance spent (the next pass would be refused the same way), and the hard cap
+            // of the pass itself.
+            val budgetSpent = report.error == TranslationError.BUDGET
+            val unfinished = report.stoppedEarly || report.remaining > 0
+            val madeProgress = report.translatedLines > 0
+
+            if (unfinished && madeProgress && !budgetSpent) {
                 enqueue(applicationContext, append = true)
             }
 
@@ -287,6 +302,8 @@ class TitleTranslator(
                 // P10: the rows the alphabet settled without the detector, and the lines sent
                 // although no language could be named for them.
                 "skipped_by_alphabet" to counts.skippedByAlphabet,
+                // 0.5.37: lines the pass meant to translate and never sent (deadline, budget).
+                "remaining" to counts.deferred,
                 "sent_undetected" to counts.sentUndetected,
                 "failed" to counts.failed,
                 "error" to counts.error?.name,
@@ -315,6 +332,7 @@ class TitleTranslator(
             error = counts.error,
             translatedLines = counts.titles + counts.summaries,
             stoppedEarly = counts.stoppedEarly,
+            remaining = counts.deferred,
         )
     }
 
@@ -340,6 +358,7 @@ class TitleTranslator(
 
             if (System.nanoTime() >= deadline) {
                 counts.stoppedEarly = true
+                counts.deferred++
 
                 break
             }
@@ -392,6 +411,7 @@ class TitleTranslator(
      */
     private suspend fun translateLines(pass: Pass, lines: List<Line>) {
         val batch = mutableListOf<Pending>()
+        val ready = mutableListOf<List<Pending>>()
 
         suspend fun flush() {
             if (batch.isEmpty()) return
@@ -400,7 +420,21 @@ class TitleTranslator(
 
             batch.clear()
 
-            send(pass, sending)
+            if (!pass.batches) {
+                send(pass, sending)
+
+                return
+            }
+
+            ready += sending
+
+            // 0.5.37: a wave of [PARALLEL_BATCHES] requests goes out as soon as it is full, while
+            // the scan of the list goes on for the next one. The model is the slow part of the
+            // pass, and a list whose rows are all read before the first request leaves the phone
+            // waits for the detector of every row before it is told anything.
+            if (ready.size >= PARALLEL_BATCHES) {
+                sendWave(pass, ready)
+            }
         }
 
         for (line in lines) {
@@ -412,7 +446,13 @@ class TitleTranslator(
                 break
             }
 
-            val pending = prepare(pass, line) ?: continue
+            val pending = prepare(pass, line)
+
+            if (pending == null) {
+                // A line the pass settled here (already in the target language, not translatable by
+                // this engine, left alone for its language) is not "remaining": it needs no pass.
+                continue
+            }
 
             // The on-device engine translates one text per call and has no request that carries
             // several: a line goes on its own, exactly as it did before.
@@ -433,6 +473,74 @@ class TitleTranslator(
 
         if (!pass.counts.budgetSpent && !pass.counts.stoppedEarly) {
             flush()
+        }
+
+        // The lines still waiting are not lost: they are what the next pass is chained for.
+        if (ready.isNotEmpty()) {
+            sendWave(pass, ready)
+        }
+    }
+
+    /**
+     * 0.5.37: one wave of the pass — up to [PARALLEL_BATCHES] requests at once, each on
+     * [Dispatchers.IO] and each counting into a copy of its own ([Counts.merge] folds the copies
+     * back in the order the batches were built). The pass coroutine stays the only one that touches
+     * the numbers of the pass, the deadline and the switch that ends it, so a wave cannot race the
+     * scan of the list.
+     *
+     * What ends a wave early is unchanged: the allowance spent, the deadline passed. A batch that
+     * came back in fewer parts than it was sent is asked for line by line inside its own copy, as
+     * before — a mismatch never leaks onto its neighbours in the wave.
+     */
+    private suspend fun sendWave(pass: Pass, batches: MutableList<List<Pending>>) {
+        if (batches.isEmpty()) return
+
+        val sending = batches.toList()
+
+        batches.clear()
+
+        if (pass.counts.budgetSpent || pass.counts.stoppedEarly) {
+            // Nothing was sent: every line of the wave is work for the next pass.
+            pass.counts.deferred += sending.sumOf { it.size }
+
+            return
+        }
+
+        if (System.nanoTime() >= pass.deadline) {
+            pass.counts.stoppedEarly = true
+            pass.counts.deferred += sending.sumOf { it.size }
+
+            return
+        }
+
+        val outcomes = coroutineScope {
+            sending.map { one ->
+                async(Dispatchers.IO) {
+                    val counts = Counts()
+                    val local = Pass(
+                        engine = pass.engine,
+                        target = pass.target,
+                        onDevice = pass.onDevice,
+                        batches = pass.batches,
+                        deadline = pass.deadline,
+                        counts = counts,
+                    )
+
+                    send(local, one)
+
+                    counts
+                }
+            }.awaitAll()
+        }
+
+        outcomes.forEach { outcome ->
+            pass.counts.merge(outcome)
+
+            // A wave element that did not finish its lines (allowance spent, deadline passed) is
+            // the same "remaining" the scan loop counts: the next pass picks them up.
+            if (outcome.budgetSpent || outcome.stoppedEarly) {
+                pass.counts.deferred += outcome.deferred
+            }
         }
     }
 
@@ -549,10 +657,20 @@ class TitleTranslator(
     private suspend fun send(pass: Pass, batch: List<Pending>) {
         val counts = pass.counts
 
-        if (batch.isEmpty() || counts.budgetSpent) return
+        if (batch.isEmpty()) return
+
+        // 0.5.37: a line that never left the phone — the allowance was spent or the pass ran out
+        // of its own time — is "remaining": the worker chains the next pass for it. A line that was
+        // sent and failed is not: it is counted as failed, and the next refresh asks again.
+        if (counts.budgetSpent || counts.stoppedEarly) {
+            counts.deferred += batch.size
+
+            return
+        }
 
         if (System.nanoTime() >= pass.deadline) {
             counts.stoppedEarly = true
+            counts.deferred += batch.size
 
             return
         }
@@ -574,20 +692,68 @@ class TitleTranslator(
 
         counts.requests += maxOf(1, result.requests)
 
-        if (result.error != null) {
-            counts.error = counts.error ?: result.error
-            counts.failed += batch.size
+        val failure = result.error
 
-            if (result.error == TranslationError.BUDGET) {
+        if (failure != null) {
+            counts.error = counts.error ?: failure
+
+            if (failure == TranslationError.BUDGET) {
                 counts.budgetSpent = true
+                counts.failed += batch.size
+
+                return
             }
+
+            // 0.5.37: a shared request that failed is not the end of its lines. A batch is the
+            // fragile shape of this pass — one answer for sixteen lines, cut at a token ceiling,
+            // refused by the provider, answered in the wrong number of paragraphs — and the pass
+            // has no fallback chain behind it, so a failed batch used to be a handful of headlines
+            // left in their own language, silently. Each line is asked for on its own instead: a
+            // single line is the shape the pass has always translated a headline in.
+            if (batch.size > 1) {
+                CapyLog.warn(
+                    "title_translation",
+                    mapOf(
+                        "stage" to "batch_error",
+                        "sent" to batch.size.toString(),
+                        "error" to failure.name,
+                    )
+                )
+
+                batch.forEach { line ->
+                    if (pass.counts.budgetSpent || pass.counts.stoppedEarly) return@forEach
+
+                    if (System.nanoTime() >= pass.deadline) {
+                        pass.counts.stoppedEarly = true
+
+                        return@forEach
+                    }
+
+                    send(pass, listOf(line))
+                }
+
+                return
+            }
+
+            counts.failed++
+            CapyLog.warn(
+                "title_translation",
+                mapOf("stage" to "single_error", "error" to failure.name)
+            )
 
             return
         }
 
         val texts = if (batch.size == 1) {
-            // One line: the engine's own count says whether it came back translated, as before.
-            if (result.translated > 0) listOf(result.title) else null
+            // One line: the engine's own count says whether it came back translated. 0.5.37: a
+            // single line is also taken when the answer is a non-blank title other than the source
+            // — the cache is written by the engine either way, and a count of zero for a one-line
+            // request used to drop a translation the engine really had made.
+            when {
+                result.translated > 0 -> listOf(result.title)
+                result.title.isNotBlank() && result.title != batch.first().text -> listOf(result.title)
+                else -> null
+            }
         } else {
             TitleBatch.parts(html = result.html, expected = batch.size - 1)
                 ?.let { rest -> listOf(result.title) + rest }
@@ -772,7 +938,13 @@ class TitleTranslator(
         val counts: Counts,
     )
 
-    /** The numbers of the pass, and the two switches that end it. */
+    /**
+     * The numbers of the pass, and the two switches that end it.
+     *
+     * 0.5.37: a wave of requests runs on its own copy of these numbers ([merge] folds it back in),
+     * so nothing here is written from two coroutines at once: the scan loop and the merging run in
+     * the one coroutine that owns the pass, and each request of a wave counts into a copy of its own.
+     */
     private class Counts {
         var titles = 0
         var summaries = 0
@@ -790,6 +962,31 @@ class TitleTranslator(
         /** 0.5.31: lines that travelled in a shared request, and requests the pass made. */
         var batchedLines = 0
         var requests = 0
+
+        /**
+         * 0.5.37: lines the pass meant to translate and did not get to — the deadline or the
+         * allowance came first, or the rows of the list were not even read. What the worker reads
+         * to chain the next chunk.
+         */
+        var deferred = 0
+
+        /** Folds one request's (or one wave element's) numbers back into the pass. */
+        fun merge(other: Counts) {
+            titles += other.titles
+            summaries += other.summaries
+            sameLanguage += other.sameLanguage
+            cachedSame += other.cachedSame
+            cachedUnsupported += other.cachedUnsupported
+            skippedByAlphabet += other.skippedByAlphabet
+            sentUndetected += other.sentUndetected
+            failed += other.failed
+            examined += other.examined
+            batchedLines += other.batchedLines
+            requests += other.requests
+            error = error ?: other.error
+            budgetSpent = budgetSpent || other.budgetSpent
+            stoppedEarly = stoppedEarly || other.stoppedEarly
+        }
     }
 
     data class Report(
@@ -810,6 +1007,11 @@ class TitleTranslator(
         val translatedLines: Int = 0,
         /** P11: the pass hit its own time budget with the list unfinished. */
         val stoppedEarly: Boolean = false,
+        /**
+         * 0.5.37: lines the pass meant to translate and did not get to. More than zero means the
+         * list still has work for another pass, whatever the reason the pass stopped for.
+         */
+        val remaining: Int = 0,
     )
 
     companion object {
@@ -844,5 +1046,13 @@ class TitleTranslator(
 
         /** What one extra line costs in markup once it is wrapped as a paragraph of the body. */
         const val PARAGRAPH_OVERHEAD = 7
+
+        /**
+         * 0.5.37: requests in flight at once for a pass over the headlines — a wave of batches of
+         * neighbouring lines, the same window the article pass uses. Enough to hide the latency of
+         * the model on a list of a hundred rows, never a burst: four requests of at most
+         * [BATCH_MAX_CHARS] characters at a time.
+         */
+        const val PARALLEL_BATCHES = 4
     }
 }
