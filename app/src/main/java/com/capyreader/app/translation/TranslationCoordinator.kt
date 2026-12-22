@@ -257,8 +257,10 @@ class TranslationCoordinator(
                 "article_id" to request.articleID,
                 "requested" to requested.id,
                 "engine" to producer.orEmpty(),
-                "translated" to merged.size.toString(),
+                "translated" to merged.count { it.value.isNotEmpty() }.toString(),
                 "total" to source.segments.size.toString(),
+                // 0.5.42: blocks the engine called "not part of the article" and the chain left out.
+                "dropped" to merged.count { it.value.isEmpty() }.toString(),
                 "reason" to reason?.name,
             )
         )
@@ -291,21 +293,50 @@ class TranslationCoordinator(
      * What one engine's answer really translated, block by block. Both engines of the chain lay the
      * text out through the same [HtmlSegments], so a block that comes back with new words is a block
      * that was translated; a block that comes back as it went is not counted twice.
+     *
+     * 0.5.42: the chat model may leave blocks out of the article altogether — an advert, a
+     * "subscribe" box — and says which in [TranslationResult.dropped]. The answer's html no longer
+     * holds them, so the answer is paired with the source in the order of the article instead of by
+     * index: the blocks the engine kept against the blocks it was given, one for one. Each block it
+     * dropped is handed back here as an empty answer, which is what [HtmlSegments.merge] takes a
+     * block out for.
      */
     private fun merge(source: HtmlSegments, answer: TranslationResult): Map<Int, String> {
         if (answer.translated == 0) return emptyMap()
 
         val translated = HtmlSegments.parse(html = answer.html, title = answer.title)
 
-        if (translated.segments.size != source.segments.size) return emptyMap()
+        val sourceBody = source.segments.filter { it.index != HtmlSegments.TITLE_INDEX }
+        val dropped = answer.dropped
+            .filter { index -> index != HtmlSegments.TITLE_INDEX && sourceBody.any { it.index == index } }
+            .toSet()
 
-        val byIndex = translated.segments.associateBy { it.index }
+        val kept = sourceBody.filterNot { it.index in dropped }
+        val answerBody = translated.segments.filter { it.index != HtmlSegments.TITLE_INDEX }
 
-        return source.segments.mapNotNull { segment ->
-            val text = byIndex[segment.index]?.html ?: return@mapNotNull null
+        // A block left out of the answer's html is one fewer block of the body; anything else than
+        // that is not an answer this chain can lay over the source — the same check the whole-answer
+        // comparison used to make.
+        if (answerBody.size != kept.size) return emptyMap()
 
-            if (text == segment.html) null else segment.index to text
-        }.toMap()
+        val result = LinkedHashMap<Int, String>()
+
+        val sourceTitle = source.segments.firstOrNull { it.index == HtmlSegments.TITLE_INDEX }
+        val answerTitle = translated.segments.firstOrNull { it.index == HtmlSegments.TITLE_INDEX }
+
+        if (sourceTitle != null && answerTitle != null && answerTitle.html != sourceTitle.html) {
+            result[HtmlSegments.TITLE_INDEX] = answerTitle.html
+        }
+
+        kept.forEachIndexed { position, segment ->
+            val text = answerBody.getOrNull(position)?.html ?: return@forEachIndexed
+
+            if (text != segment.html) result[segment.index] = text
+        }
+
+        dropped.forEach { index -> result[index] = "" }
+
+        return result
     }
 
     private fun mergedResult(
@@ -319,12 +350,17 @@ class TranslationCoordinator(
         return TranslationResult(
             html = segments.html,
             title = segments.title,
-            translated = merged.size,
+            // 0.5.42: a block the model left out is not a translated block — it is counted in
+            // `dropped`, and the html above no longer holds it.
+            translated = merged.count { it.value.isNotEmpty() },
             total = source.segments.size,
             error = error,
             requests = requests,
-            bodyTranslated = merged.keys.count { it != HtmlSegments.TITLE_INDEX },
+            bodyTranslated = merged.count {
+                it.key != HtmlSegments.TITLE_INDEX && it.value.isNotEmpty()
+            },
             bodyTotal = source.segments.count { it.index != HtmlSegments.TITLE_INDEX },
+            dropped = merged.filterValues { it.isEmpty() }.keys.toSet(),
         )
     }
 

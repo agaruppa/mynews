@@ -8,6 +8,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.42] - 2026-12-22
+
+### Added
+
+- The chat-model translation now cleans the article in the same request that translates it. Blocks
+  that are not part of the article — adverts and promos, «подписывайтесь на наш канал/рассылку»,
+  «читайте также» / related / «more from», cookie and consent banners, donation appeals, author
+  bios and other service boxes — are answered by the model with an empty `h` (`""`) instead of a
+  translation, and such a block is taken out of the finished HTML (`HtmlSegments.merge` →
+  `Block.remove`: an emptied wrapper goes with it, and a hidden `<span hidden></span>` placeholder
+  takes its place in the html — invisible to the reader, and it keeps the blocks on either side of
+  the dropped one apart when the answer is laid out block by block again). No
+  second request and no extra article text is sent: the instruction lives in the system prompt of
+  the translation request (`ArticleTranslator.systemPrompt`), next to the existing rules and the
+  JSON-only reply. The headline (`i = -1`) is never a block to leave out, and an empty answer for it
+  leaves the source title exactly as a blank answer always has.
+- A fuse on the cleanup (`ArticleJunkGuard`, capy). The model is told never to empty the headline or
+  the opening of the article and never to leave out more than a third of the blocks of one answer;
+  the app does not take the model's word for it. The first two blocks of the body and the headline
+  are never dropped, and no pass leaves out more than 40% of the blocks of the body
+  (`MAX_DROPPED_PERCENT`): when the model names more than that — ten blocks emptied out of ten, a
+  model that is not picking adverts any more but emptying the article — the whole set is refused,
+  every block keeps its own words, and the pass answers as a blank one always did (nothing stored,
+  nothing shown as translated). A refused empty answer is never written into the cache, so the next
+  pass asks again instead of reading a drop the fuse would not allow.
+- A dropped block is written into `translation_segments` as an `OK` row with an empty text — the
+  cache row a translation gets, holding the answer «not part of the article». No new status, no new
+  column, no migration: `TranslationSegmentStatus.OK` already exists and `TranslationRecords` reads
+  the row back as it wrote it. The next open of the article leaves the block out without asking the
+  model (`ArticleTranslator.fillFromCache`), the reader's cached path does the same
+  (`ArticleViewModel.maybeShowCachedTranslation` → `HtmlSegments.merge`), and `TranslatedLinesSource`
+  treats the empty row as an absent line (the headline is never dropped, so no line of the list can
+  disappear). `HtmlSegments.merge` reads exactly the empty string as a drop; whitespace that is not
+  empty (`"  "`) is still a blank answer and keeps the original words, as the existing test says.
+- Observability: the `article_translation` journal line gained `empty_answers=` (blocks the model
+  answered with an empty `h`), `dropped=` (blocks really left out) and `empty_kept=` (empty answers
+  the fuse refused), `TranslationResult.dropped` (the indices, the headline never among them) and
+  `TranslationProgress.dropped`. The chain reports `dropped=` on its own line
+  (`translation_chain`), and `TranslationCoordinator` pairs the answer with the source in article
+  order so the blocks a model dropped are taken out by the chain, kept out of `translated` and
+  handed to the next engine as an empty answer if one is asked.
+- JVM tests (`ArticleTranslatorTest`): an empty answer takes the block out and leaves the rest; a
+  dropped block is not asked again and stays out of the next pass; the headline is never dropped
+  even when the model empties it; the opening blocks are never dropped; a model that empties too
+  much leaves the article whole; drops up to 40% are allowed and one more is refused; the fuse as a
+  pure function; the system prompt asks for an empty `h` and names the headline, the opening and the
+  third-of-a-batch cap. `HtmlSegmentsTest`: an empty answer takes the block and its emptied wrapper
+  out and leaves the neighbours translated; a dropped block leaves its neighbours apart when the
+  answer is read back (the count the chain relies on); an empty answer never empties the title.
+
+### Not changed
+
+- Google (`GoogleGtxEngine`) and ML Kit (`MlKitTranslationEngine`) are untouched: they translate
+  text, have no way to say «this is not the article» in their answers, and the owner asked for the
+  cleanup in the LLM engine. Their blocks still go through the same `HtmlSegments.merge`, which
+  never sees an empty answer from them (ML Kit already skipped blank answers, Google's
+  `googleAnswerIsTranslation` never stores one).
+- The headline pass (`TitleTranslator`), `LlmClient`, parallel batches, timeouts, the budget, the
+  settings and the database schema are untouched.
+
 ## [0.5.41] - 2026-12-22
 
 ### Fixed

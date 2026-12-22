@@ -71,6 +71,8 @@ data class TranslationProgress(
     val total: Int,
     val bodyTranslated: Int = 0,
     val bodyTotal: Int = 0,
+    /** 0.5.42: blocks the model called "not part of the article" that this pass left out. */
+    val dropped: Int = 0,
 )
 
 data class TranslationRequest(
@@ -114,6 +116,14 @@ data class TranslationResult(
      * the cache; the line keeps its own words and the pass says how many it was.
      */
     val untranslated: Int = 0,
+    /**
+     * 0.5.42: body blocks the model answered with an empty `h` and the pass really left out of the
+     * article (the fuse in [ArticleJunkGuard] agreed). Their indices; the headline (`-1`) is never
+     * among them. The [html] of this result no longer holds those blocks, so a caller that lays the
+     * answer out again block by block has to pair the blocks it kept by order and take these out —
+     * [com.capyreader.app.translation.TranslationCoordinator] does exactly that.
+     */
+    val dropped: Set<Int> = emptySet(),
 )
 
 /**
@@ -210,13 +220,23 @@ class ArticleTranslator(
                 translateMissing(missing)
             }
 
-            val merged = segments.merge(translations)
+            // 0.5.42: the blocks the model answered with an empty `h` and the fuse lets go — the
+            // ones this pass really leaves out. The answer of the pass is decided here, once, and
+            // only what this set holds is written into the cache as dropped: a block the fuse kept
+            // keeps its own words and stays what it was.
+            val drops = drops()
+            val candidates = translations.count { it.value.isEmpty() }
+            val applied = appliedTranslations(drops)
+
+            storeDrops(drops)
+
+            val merged = segments.merge(applied)
 
             CapyLog.info(
                 "article_translation",
                 mapOf(
                     "article_id" to request.articleID,
-                    "translated" to translations.size,
+                    "translated" to applied.count { it.value.isNotEmpty() },
                     "total" to segments.segments.size,
                     "requests" to requests,
                     "cached_same" to cachedSame,
@@ -226,6 +246,12 @@ class ArticleTranslator(
                     // model's answer decides — the chat model returns a segment already in the
                     // target language untouched.
                     "sent_undetected" to (request.detectedLanguage == null),
+                    // 0.5.42: what the model marked as not part of the article (`empty_answers`),
+                    // what the pass left out of the html (`dropped`), and what the fuse kept in
+                    // its own words because the model named too many blocks (`empty_kept`).
+                    "empty_answers" to candidates,
+                    "dropped" to drops.size,
+                    "empty_kept" to (candidates - drops.size),
                     "error" to error?.name,
                 )
             )
@@ -233,16 +259,41 @@ class ArticleTranslator(
             return TranslationResult(
                 html = merged.html,
                 title = merged.title,
-                translated = translations.size,
+                translated = applied.count { it.value.isNotEmpty() },
                 total = segments.segments.size,
                 error = error,
                 requests = requests,
-                bodyTranslated = translations.keys.count { it != HtmlSegments.TITLE_INDEX },
+                bodyTranslated = applied.count { it.key != HtmlSegments.TITLE_INDEX && it.value.isNotEmpty() },
                 bodyTotal = segments.segments.count { it.index != HtmlSegments.TITLE_INDEX },
                 cachedSame = cachedSame,
                 cachedUnsupported = cachedUnsupported,
+                dropped = drops,
             )
         }
+
+        /** The body blocks of the article in article order, the headline left out. */
+        private fun bodyIndices(): List<Int> =
+            document?.segments?.map { it.index }?.filter { index -> index != HtmlSegments.TITLE_INDEX }
+                .orEmpty()
+
+        /**
+         * 0.5.42: the empty answers of the pass that the fuse allows to be left out of the article.
+         * Everything else it refuses keeps its own words.
+         */
+        private fun drops(): Set<Int> = ArticleJunkGuard.drops(
+            candidates = translations.filterValues { html -> html.isEmpty() }.keys,
+            bodyIndices = bodyIndices(),
+        )
+
+        /**
+         * The translations that reach the article: every translated block and the headline, plus —
+         * only when the fuse allows them — the blocks marked `h: ""`. An empty answer the fuse
+         * refuses is not in this map, so [HtmlSegments.merge] leaves such a block exactly as the
+         * feed wrote it. An empty answer for the headline is not here either: [HtmlSegments.merge]
+         * never empties the title.
+         */
+        private fun appliedTranslations(drops: Set<Int>): Map<Int, String> =
+            translations.filter { (index, html) -> html.isNotEmpty() || index in drops }
 
         private suspend fun fillFromCache(segments: HtmlSegments): List<TranslationSegment> {
             val segmentsToTranslate = segments.segments
@@ -265,6 +316,10 @@ class ArticleTranslator(
                     // words in the article.
                     TranslationSegmentStatus.SAME_LANGUAGE -> cachedSame++
                     TranslationSegmentStatus.UNSUPPORTED -> cachedUnsupported++
+                    // 0.5.42: an `OK` row whose text is empty is a block a model called "not part of
+                    // the article" (0.5.42 wrote it as a drop). It is read as the empty answer it
+                    // is: the block is not asked for again and the article leaves it out, as the
+                    // pass that wrote the row did (the fuse in [drops] still decides).
                     TranslationSegmentStatus.OK -> translations[segment.index] = hit.translatedHTML
                     null -> missing.add(segment)
                 }
@@ -474,6 +529,13 @@ class ArticleTranslator(
 
                 translations[segment.index] = translated
 
+                // 0.5.42: an empty answer is not a translation but a block the model called "not
+                // part of the article". Whether it is left out is the fuse's decision and it is
+                // taken once, after the whole article has been asked ([storeDrops]): writing the
+                // empty row here would freeze a block the fuse may keep, and the next pass would
+                // read the row and leave out what the fuse refused.
+                if (translated.isEmpty()) return@forEach
+
                 written.add(
                     NewSegment(
                         sourceHash = fragmentHash(segment.html),
@@ -495,6 +557,39 @@ class ArticleTranslator(
         }
 
         /**
+         * 0.5.42: writes down the blocks this pass really left out, one transaction, after the fuse
+         * has decided. Each is an `OK` row with an empty text: the next pass reads it as a
+         * translation of the block (it is not asked again, and the article leaves it out exactly as
+         * this pass did), the list source reads it as an absent line ([TranslatedLinesSource]
+         * shows nothing for an empty row and the headline is never dropped, so no line of the list
+         * can disappear), and no new status or column is needed — the schema is untouched.
+         */
+        private suspend fun storeDrops(drops: Set<Int>) {
+            if (drops.isEmpty()) return
+
+            val article = document ?: return
+
+            val written = article.segments
+                .filter { segment -> segment.index in drops }
+                .map { segment ->
+                    NewSegment(
+                        sourceHash = fragmentHash(segment.html),
+                        translatedHTML = "",
+                    )
+                }
+
+            if (written.isEmpty()) return
+
+            records.upsertAll(
+                targetLanguage = request.targetLanguage,
+                articleID = request.articleID,
+                engine = engine,
+                segments = written,
+                createdAt = now(),
+            )
+        }
+
+        /**
          * 0.5.37: the article as it stands, handed to the caller after every batch that landed.
          * The blocks not translated yet keep the source words ([HtmlSegments.merge]); the callback
          * is the reader's, so nothing it throws may end the pass.
@@ -504,16 +599,23 @@ class ArticleTranslator(
             val article = document ?: return
 
             try {
-                val merged = article.merge(translations)
+                // 0.5.42: the article as it stands — a block the model called junk is already gone
+                // from it when the fuse allows the drop, and still in its own words when it does not.
+                val drops = drops()
+                val applied = appliedTranslations(drops)
+                val merged = article.merge(applied)
 
                 callback(
                     TranslationProgress(
                         html = merged.html,
                         title = merged.title,
-                        translated = translations.size,
+                        translated = applied.count { it.value.isNotEmpty() },
                         total = article.segments.size,
-                        bodyTranslated = translations.keys.count { it != HtmlSegments.TITLE_INDEX },
+                        bodyTranslated = applied.count {
+                            it.key != HtmlSegments.TITLE_INDEX && it.value.isNotEmpty()
+                        },
                         bodyTotal = article.segments.count { it.index != HtmlSegments.TITLE_INDEX },
+                        dropped = drops.size,
                     )
                 )
             } catch (e: Exception) {
@@ -547,6 +649,20 @@ class ArticleTranslator(
                 "The `i` of an entry is the `i` the segment was sent with: copy every `i` exactly as " +
                 "it arrived (a headline carries `-1`), never renumber the segments, and answer one " +
                 "entry per segment in the order they were given. " +
+                // 0.5.42: the same request cleans the article. No second request, no extra tokens of
+                // the article: the model is told that an empty `h` means "this block is not part of
+                // the article" and which blocks are never that. The fuse in [ArticleJunkGuard] holds
+                // the article whole if the model gets carried away; the wording here is what keeps
+                // the answer honest in the first place.
+                "If a block is NOT part of the article itself — an advert or promo, " +
+                "\"subscribe to our channel/newsletter\", \"read also\" / related / \"more from\", " +
+                "a cookie or consent banner, a donation appeal, an author bio or other service box — " +
+                "do not translate it: return \"h\":\"\" for that block. Everything that is the " +
+                "article's own text — its headline (i = -1), every heading, and the first " +
+                "paragraphs — always gets its translation: NEVER return an empty `h` for the " +
+                "headline, for a heading, or for the opening blocks. If you are not sure whether a " +
+                "block is junk, translate it. Never leave out more than a third of the blocks of " +
+                "one answer. " +
                 "Reply with JSON array `[{\"i\":0,\"h\":\"…\"}]` only."
         }
 

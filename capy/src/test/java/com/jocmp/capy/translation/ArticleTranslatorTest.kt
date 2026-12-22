@@ -291,6 +291,181 @@ class ArticleTranslatorTest {
         assertEquals(expected = 0, actual = first.first().index)
     }
 
+    @Test
+    fun anEmptyAnswerTakesTheBlockOutOfTheArticle() = runTest {
+        // 0.5.42: five blocks; the model answers `h: ""` for the fourth — "not part of the article".
+        // The body's cap is 40% of 5 = 2 blocks, and the block is not one of the opening two, so the
+        // fuse allows it: the block is gone from the merged html, the other four are in it and
+        // translated, and the pass reports the block it left out.
+        val html = "<p>One</p><p>Two</p><p>Three</p><p>Four</p><p>Five</p>"
+
+        server.respondWith { _, segments -> translated(segments, empty = { it.html == "Four" }) }
+
+        val result = translator().translate(request(html))
+
+        assertFalse(result.html.contains("Four"), "the block the model called junk must be gone")
+        assertFalse(result.html.contains("t3"), "a dropped block carries no translation")
+        listOf("t0", "t1", "t2", "t4").forEach { marker ->
+            assertTrue(result.html.contains(marker), "$marker must be in the article")
+        }
+        assertEquals(expected = setOf(3), actual = result.dropped)
+        assertEquals(expected = 4, actual = result.translated)
+        assertEquals(expected = null, actual = result.error)
+    }
+
+    @Test
+    fun aDroppedBlockIsNotAskedAgainAndStaysOutOfTheNextPass() = runTest {
+        // 0.5.42: the row of a dropped block is an OK row with an empty text. The next pass reads it,
+        // asks nothing, and leaves the block out again — the advert never comes back.
+        val html = "<p>One</p><p>Two</p><p>Three</p><p>Four</p>"
+
+        server.respondWith { _, segments -> translated(segments, empty = { it.html == "Four" }) }
+
+        val first = translator().translate(request(html))
+        val second = translator().translate(request(html))
+
+        assertEquals(expected = 1, actual = first.requests)
+        assertEquals(expected = 0, actual = second.requests)
+        assertEquals(expected = setOf(3), actual = second.dropped)
+        assertFalse(second.html.contains("Four"))
+        assertEquals(expected = 3, actual = second.translated)
+    }
+
+    @Test
+    fun theHeadlineIsNeverDroppedEvenWhenTheModelEmptiesIt() = runTest {
+        // 0.5.42: `h: ""` for the headline (i = -1) is not a drop. The title of the source stands,
+        // every block of the body is translated and nothing is reported as dropped.
+        server.respondWith { _, segments ->
+            translated(segments) { segment -> segment.index == HtmlSegments.TITLE_INDEX }
+        }
+
+        val result = translator().translate(request(twoBlocks).copy(title = "Title"))
+
+        assertEquals(expected = "Title", actual = result.title)
+        assertTrue(result.html.contains("t0"))
+        assertTrue(result.html.contains("t1"))
+        assertTrue(result.dropped.isEmpty())
+        assertEquals(expected = 2, actual = result.translated)
+    }
+
+    @Test
+    fun theOpeningBlocksAreNeverDropped() = runTest {
+        // 0.5.42: the first two blocks of the body are the opening of the article. A model that
+        // empties them is refused per block — they keep their own words — while the advert further
+        // down (block 5) is still left out: 1 drop of 6 blocks is inside the cap of 2.
+        val html = (0 until 6).joinToString(separator = "") { "<p>word$it</p>" }
+        val opening = setOf("word0", "word1", "word5")
+
+        server.respondWith { _, segments -> translated(segments, empty = { it.html in opening }) }
+
+        val result = translator().translate(request(html))
+
+        assertEquals(expected = setOf(5), actual = result.dropped)
+        assertTrue(result.html.contains("word0"), "the opening block keeps its own words")
+        assertTrue(result.html.contains("word1"), "the opening block keeps its own words")
+        assertFalse(result.html.contains("word5"), "the junk block is gone")
+        assertFalse(result.html.contains("t0"), "a refused empty answer is not a translation")
+        assertTrue(result.html.contains("t2"))
+    }
+
+    @Test
+    fun aModelThatEmptiesTooMuchLeavesTheArticleWhole() = runTest {
+        // 0.5.42: ten blocks, the model answers `h: ""` for all of them. That is not picking out
+        // adverts, that is emptying the article: 8 droppable candidates against a cap of 4 (40% of
+        // 10) trip the fuse, every drop is refused and the article keeps all its own words.
+        val html = (0 until 10).joinToString(separator = "") { "<p>word$it</p>" }
+
+        server.respondWith { _, segments -> translated(segments, empty = { true }) }
+
+        val result = translator().translate(request(html))
+
+        assertTrue(result.dropped.isEmpty(), "the fuse must refuse the whole set")
+        (0 until 10).forEach { position ->
+            assertTrue(result.html.contains("word$position"), "block $position must keep its words")
+        }
+        assertEquals(expected = 0, actual = result.translated)
+        assertEquals(expected = null, actual = result.error)
+    }
+
+    @Test
+    fun dropsUpToTheCapAreAllowedAndTheCapIsFortyPercent() = runTest {
+        // 0.5.42: the same ten blocks with four empties — 40% exactly, which is inside the cap of 4:
+        // the model may leave out up to the cap, never more.
+        val html = (0 until 10).joinToString(separator = "") { "<p>word$it</p>" }
+        val junk = setOf("word2", "word3", "word4", "word5")
+
+        server.respondWith { _, segments -> translated(segments, empty = { it.html in junk }) }
+
+        val result = translator().translate(request(html))
+
+        assertEquals(expected = setOf(2, 3, 4, 5), actual = result.dropped)
+        junk.forEach { word -> assertFalse(result.html.contains(word), "$word must be gone") }
+        assertTrue(result.html.contains("t6"), "the block after the junk is translated")
+        assertEquals(expected = 6, actual = result.translated)
+
+        // One more empty would be more than the cap: the whole set is refused.
+        val more = junk + "word6"
+
+        server.reset()
+        server.respondWith { _, segments -> translated(segments, empty = { it.html in more }) }
+
+        val refused = translator().translate(request(html, target = "de"))
+
+        assertTrue(refused.dropped.isEmpty())
+        assertTrue(refused.html.contains("word2"))
+    }
+
+    @Test
+    fun theFuseJudgesTheWholeArticleNotOneBatch() {
+        // 0.5.42: the fuse is a pure function of the candidates and the body of the article.
+        val body = (0 until 10).toList()
+
+        assertEquals(
+            expected = setOf(2, 3),
+            actual = ArticleJunkGuard.drops(candidates = setOf(2, 3), bodyIndices = body),
+        )
+        // The opening two are refused; the two below them are not, and 2 is inside the cap of 4.
+        assertEquals(
+            expected = setOf(2, 3),
+            actual = ArticleJunkGuard.drops(candidates = setOf(0, 1, 2, 3), bodyIndices = body),
+        )
+        assertEquals(
+            expected = emptySet(),
+            actual = ArticleJunkGuard.drops(
+                candidates = setOf(2, 3, 4, 5, 6),
+                bodyIndices = body,
+            ),
+        )
+        assertEquals(
+            expected = emptySet(),
+            actual = ArticleJunkGuard.drops(
+                candidates = setOf(HtmlSegments.TITLE_INDEX, 0, 1),
+                bodyIndices = body,
+            ),
+        )
+        assertEquals(
+            expected = emptySet(),
+            actual = ArticleJunkGuard.drops(candidates = setOf(1), bodyIndices = listOf(0, 1)),
+        )
+    }
+
+    @Test
+    fun theSystemPromptAsksForAnEmptyBlockAndNamesWhatIsNeverEmpty() = runTest {
+        // 0.5.42: the cleanup travels in the translation request itself — no second request.
+        server.respondWith { _, segments -> translated(segments) }
+
+        translator().translate(request(twoBlocks).copy(title = "Title"))
+
+        val prompt = server.requests
+            .first()
+            .let { request -> okio.Buffer().also { request.body?.writeTo(it) }.readUtf8() }
+
+        assertTrue(prompt.contains("\\\"h\\\":\\\"\\\""), "the prompt must ask for an empty h")
+        assertTrue(prompt.contains("cookie"), "the prompt must name a cookie banner")
+        assertTrue(prompt.contains("Never leave out more than a third"), "the prompt carries the cap")
+        assertTrue(prompt.contains("NEVER return an empty"), "the headline and opening are protected")
+    }
+
     private fun translator() = ArticleTranslator(
         database = database,
         llmClient = LlmClient(client = client, apiKey = { "sk-test" }),
@@ -311,9 +486,12 @@ class ArticleTranslatorTest {
     private fun translated(
         segments: List<TranslationSegment>,
         finishReason: String = "stop",
+        empty: (TranslationSegment) -> Boolean = { false },
     ): Pair<Int, String> {
         val content = segments.joinToString(separator = ",", prefix = "[", postfix = "]") {
-            """{"i":${it.index},"h":"t${it.index}"}"""
+            val answer = if (empty(it)) "" else "t${it.index}"
+
+            """{"i":${it.index},"h":"$answer"}"""
         }
 
         return 200 to completion(content, finishReason)

@@ -207,6 +207,59 @@ class HtmlSegmentsTest {
     }
 
     @Test
+    fun anEmptyAnswerTakesTheBlockOutAndLeavesTheRest() {
+        // 0.5.42: `""` is the model saying "this block is not part of the article" — the block goes,
+        // its neighbours stay translated and in order, and the wrapper it filled goes with it.
+        val segments = HtmlSegments.parse(
+            html = "<p>Hello</p><div><p>Buy now</p></div><p>World</p>",
+        )
+
+        val merged = segments.merge(mapOf(0 to "Привет", 1 to "", 2 to "Мир"))
+
+        assertFalse(merged.html.contains("Buy now"))
+        assertFalse(merged.html.contains("<div>"), "an empty wrapper goes with the block")
+        assertTrue(merged.html.contains("<p>Привет</p>"))
+        assertTrue(merged.html.contains("<p>Мир</p>"))
+    }
+
+    @Test
+    fun aDroppedBlockLeavesItsNeighboursApartWhenTheAnswerIsReadBack() {
+        // 0.5.42: the translation chain lays the finished html out block by block again. Dropping a
+        // block takes exactly one block out of that reading — never two neighbours glued into one —
+        // and the hidden placeholder is what keeps them apart.
+        val segments = HtmlSegments.parse(
+            html = "<div>First part <p>Buy now</p>Second part</div>",
+        )
+
+        assertEquals(
+            expected = listOf("First part", "Buy now", "Second part"),
+            actual = segments.segments.map { it.html },
+        )
+
+        val merged = segments.merge(mapOf(0 to "Первая часть", 1 to "", 2 to "Вторая часть"))
+
+        assertFalse(merged.html.contains("Buy now"))
+
+        val reread = HtmlSegments.parse(html = merged.html)
+
+        assertEquals(
+            expected = listOf("Первая часть", "Вторая часть"),
+            actual = reread.segments.map { it.html },
+        )
+    }
+
+    @Test
+    fun anEmptyAnswerNeverEmptiesTheTitle() {
+        // 0.5.42: the headline is never a block to leave out, and merge keeps the source title.
+        val segments = HtmlSegments.parse(html = "<p>Hello</p>", title = "Title")
+
+        val merged = segments.merge(mapOf(HtmlSegments.TITLE_INDEX to ""))
+
+        assertEquals(expected = "Title", actual = merged.title)
+        assertTrue(merged.html.contains("<p>Hello</p>"))
+    }
+
+    @Test
     fun markupInAnAnswerIsReducedToItsWords() {
         val segments = HtmlSegments.parse(html = "<p>Hello</p>")
 

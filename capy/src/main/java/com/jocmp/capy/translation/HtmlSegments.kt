@@ -75,12 +75,23 @@ class HtmlSegments private constructor(
     /**
      * Puts the translations back into the document, each into the block it was taken from. A block
      * without a translation keeps its original words, and a blank answer never empties a block.
+     *
+     * 0.5.42: an answer that is exactly the empty string is not a blank answer — it is the model
+     * saying "this block is not part of the article" (an advert, a "subscribe" box, a cookie
+     * notice, "read also"). Such a block is taken out of the article ([Block.remove]) and its
+     * neighbours stay where they are. The headline ([TITLE_INDEX]) is never taken out: an empty
+     * answer for it leaves the source title, exactly as a blank answer always has. Whitespace
+     * that is not empty (`"  "`) is still a blank answer and keeps the original words.
      */
     fun merge(translations: Map<Int, String>): MergedTranslation {
         blocks.forEachIndexed { position, block ->
-            val translated = translations[position]?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
+            val translated = translations[position] ?: return@forEachIndexed
 
-            block.replace(restore(sourceHtml = block.html, translatedHtml = translated))
+            when {
+                translated.isEmpty() -> block.remove()
+                translated.isBlank() -> return@forEachIndexed
+                else -> block.replace(restore(sourceHtml = block.html, translatedHtml = translated))
+            }
         }
 
         val title = translations[TITLE_INDEX]
@@ -116,6 +127,48 @@ class HtmlSegments private constructor(
             nodes.forEach(Node::remove)
 
             parent.insertChildren(index, replacement)
+        }
+
+        /**
+         * 0.5.42: takes this block out of the article — the model answered with an empty `h`, which
+         * is "this is not part of the article".
+         *
+         * A hidden, empty placeholder takes the place of the block, and a wrapper that held nothing
+         * else (the `<p>` of a dropped line, the `<div>` of a dropped box) goes with it, the
+         * placeholder moving up in its place. Two reasons, both about what comes after: an emptied
+         * wrapper box is not left standing where the advert was, and the placeholder keeps the
+         * blocks on either side of the dropped one apart — a reader of the finished HTML (the
+         * translation chain lays the answer out again block by block) must count the same blocks
+         * minus one, not two neighbours glued into one. A wrapper that still holds anything — a
+         * picture, another block, a line break, another block's words — stays untouched.
+         */
+        fun remove() {
+            val first = nodes.firstOrNull() ?: return
+            val index = parent.childNodes().indexOf(first)
+
+            nodes.forEach(Node::remove)
+
+            if (index < 0) return
+
+            val marker = Element("span").attr("hidden", true)
+
+            parent.insertChildren(index, listOf(marker))
+
+            var wrapper = parent
+
+            while (wrapper.tagName() != "body" &&
+                wrapper.children().size == 1 &&
+                wrapper.text().isBlank()
+            ) {
+                val container = wrapper.parent() ?: break
+                val position = container.childNodes().indexOf(wrapper)
+
+                if (position < 0) break
+
+                wrapper.remove()
+                container.insertChildren(position, listOf(marker))
+                wrapper = container
+            }
         }
     }
 
