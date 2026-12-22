@@ -24,6 +24,7 @@ import com.jocmp.capy.translation.TitleBatch
 import com.jocmp.capy.translation.TranslationEngine
 import com.jocmp.capy.translation.TranslationError
 import com.jocmp.capy.translation.TranslationRequest
+import com.jocmp.capy.translation.TranslationResult
 import com.jocmp.capy.translation.TranslationSegmentStatus
 import com.jocmp.capy.translation.fragmentHash
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,12 @@ class TitleTranslationWorker(
 
         return try {
             val report = translator.run()
+
+            // 0.5.38: the pass writes down what it did, as one short text the translation settings
+            // show verbatim. The phone's journal cannot be reached from the owner and the settings
+            // screen is one photograph away: a pass that translates nothing says here whether it
+            // was the key, the engine, the language, the cache or the deadline.
+            appPreferences.titlePassReport.set(TitlePassReportText.format(report))
 
             // The pass left lines behind with work still to do: it stopped on its own deadline, or
             // it went through the list and some lines are still not translated. The next chunk is
@@ -248,9 +255,19 @@ class TitleTranslator(
         }
 
         val counts = Counts()
-        val deadline = System.nanoTime() + budgetMillis * 1_000_000L
+        val startedAt = System.nanoTime()
+        val deadline = startedAt + budgetMillis * 1_000_000L
+
+        // 0.5.38: the engines behind the picked one, in the order the article pass tries them. The
+        // headline pass used to call the picked engine and nothing else, so a refused engine left
+        // the headlines in their own language while the same engine's refusal on the body was
+        // answered by the next engine of the chain.
+        val chain = engines.chain(option)
+
         val pass = Pass(
             engine = engine,
+            option = option,
+            chain = chain,
             target = target,
             onDevice = onDevice,
             batches = supportsBatches(engine),
@@ -312,6 +329,17 @@ class TitleTranslator(
                 // it took: one line per request before, one per batch of lines now.
                 "batched" to counts.batchedLines,
                 "requests" to counts.requests,
+                // 0.5.38: what the pass actually looked at, so a pass that translated nothing can
+                // be read without guessing: the rows the list gave, the lines examined, the lines
+                // that went to an engine, the engine that was picked and the one that answered.
+                "rows" to rows.size,
+                "examined" to counts.examined,
+                "sent" to counts.sentLines,
+                "target" to target,
+                "picked" to option.id,
+                "answered_by" to counts.answeredBy,
+                "fallback" to counts.fallbackIndex.takeIf { it > 0 },
+                "elapsed_ms" to ((System.nanoTime() - startedAt) / 1_000_000L),
                 // Nothing was found to translate: the list had no line at all, and the
                 // journal says so with a word of its own instead of a silent zero.
                 "why" to TitlePassOutcome.NO_TITLES.logWord.takeIf { counts.examined == 0 },
@@ -333,6 +361,14 @@ class TitleTranslator(
             translatedLines = counts.titles + counts.summaries,
             stoppedEarly = counts.stoppedEarly,
             remaining = counts.deferred,
+            rows = rows.size,
+            examined = counts.examined,
+            sent = counts.sentLines,
+            requests = counts.requests,
+            engineTag = counts.answeredBy ?: engine.engineTag,
+            pickedEngine = option.id,
+            elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L,
+            target = target,
         )
     }
 
@@ -519,6 +555,8 @@ class TitleTranslator(
                     val counts = Counts()
                     val local = Pass(
                         engine = pass.engine,
+                        option = pass.option,
+                        chain = pass.chain,
                         target = pass.target,
                         onDevice = pass.onDevice,
                         batches = pass.batches,
@@ -582,10 +620,33 @@ class TitleTranslator(
 
         // Already in the target language: the cache says so, and the detector is not asked
         // about a line it has already answered.
+        //
+        // 0.5.38: unless the letters of the line prove the cache wrong. A row that says "already
+        // in the target language" for a line with none of the target's script is a wrong verdict
+        // (the detector named the target for a short Latin headline), and left in place it freezes
+        // the line for ever: this pass, the article pass and the list all read it and none of them
+        // asks for a translation again. The row is taken back and the line goes on to the engine.
         if (cachedStatus == TranslationSegmentStatus.SAME_LANGUAGE) {
-            counts.cachedSame++
+            val contradicts = AlphabetRules.verdict(line.text, pass.target) == AlphabetVerdict.NOT_TARGET
 
-            return null
+            if (!contradicts) {
+                counts.cachedSame++
+
+                return null
+            }
+
+            records?.deleteSegment(
+                sourceHash = fragmentHash(line.text),
+                targetLanguage = pass.target,
+                engine = pass.engine.engineTag,
+            )
+
+            counts.staleSame++
+
+            CapyLog.warn(
+                "title_translation",
+                mapOf("stage" to "stale_same_language", "engine" to pass.engine.engineTag),
+            )
         }
 
         // This engine has no way to translate the line: it is not asked for it again.
@@ -675,21 +736,37 @@ class TitleTranslator(
             return
         }
 
-        val result = if (batch.size == 1) {
-            val single = batch.first()
+        counts.sentLines += batch.size
 
-            translate(
-                engine = pass.engine,
-                articleID = single.row.articleID,
-                text = single.text,
-                target = pass.target,
-                detected = single.detected,
-                skippedByAlphabet = single.skippedByAlphabet,
+        var index = counts.fallbackIndex.coerceIn(0, maxOf(0, pass.chain.size - 1))
+        var result = request(pass = pass, index = index, batch = batch)
+
+        // 0.5.38: a batch the picked engine could not answer is asked of the next engine of the
+        // chain, the same order the body goes through. A refused chat model (a rejected key, a
+        // model name the provider does not serve, a 429, a timeout) used to mean "no headlines at
+        // all" while the body of the article was still translated by the stand-in engine behind
+        // it — a translated article over an original headline, pass after pass.
+        while (
+            result.error != null &&
+            result.error != TranslationError.BUDGET &&
+            index + 1 < pass.chain.size
+        ) {
+            index++
+            counts.fallbackIndex = index
+
+            CapyLog.warn(
+                "title_translation",
+                mapOf(
+                    "stage" to "fallback",
+                    "engine" to pass.chain[index].second.engineTag,
+                    "error" to result.error?.name,
+                ),
             )
-        } else {
-            translateBatch(pass = pass, batch = batch)
+
+            result = request(pass = pass, index = index, batch = batch)
         }
 
+        counts.answeredBy = pass.chain.getOrNull(index)?.second?.engineTag ?: pass.engine.engineTag
         counts.requests += maxOf(1, result.requests)
 
         val failure = result.error
@@ -785,6 +862,29 @@ class TitleTranslator(
     }
 
     /**
+     * One batch on one engine of the chain: a single line goes in the title field on its own, a
+     * batch of lines goes as one request with the rest of them as paragraphs of the body.
+     */
+    private suspend fun request(pass: Pass, index: Int, batch: List<Pending>): TranslationResult {
+        val engine = pass.chain.getOrNull(index)?.second ?: pass.engine
+
+        if (batch.size == 1) {
+            val single = batch.first()
+
+            return translate(
+                engine = engine,
+                articleID = single.row.articleID,
+                text = single.text,
+                target = pass.target,
+                detected = single.detected,
+                skippedByAlphabet = single.skippedByAlphabet,
+            )
+        }
+
+        return translateBatch(pass = pass, engine = engine, batch = batch)
+    }
+
+    /**
      * One batch of lines in a single request. The first line travels in the title field and the
      * rest as paragraphs of the body, which is the shape both engines that can carry several
      * segments in one call already work with: the page is cut into text nodes, each node is a
@@ -792,7 +892,11 @@ class TitleTranslator(
      * hash of its own text — the same key this pass looks a line up by, whatever the article id on
      * the request says. A batch of one never takes this path.
      */
-    private suspend fun translateBatch(pass: Pass, batch: List<Pending>) = pass.engine.translate(
+    private suspend fun translateBatch(
+        pass: Pass,
+        engine: TranslationEngine,
+        batch: List<Pending>,
+    ) = engine.translate(
         TranslationRequest(
             articleID = batch.first().row.articleID,
             title = batch.first().text,
@@ -879,7 +983,7 @@ class TitleTranslator(
     private fun skipped(reason: TitlePassOutcome): Report {
         CapyLog.info("title_translation", mapOf("lines" to 0, "why" to reason.logWord))
 
-        return Report()
+        return Report(outcome = reason)
     }
 
     /**
@@ -930,6 +1034,10 @@ class TitleTranslator(
     /** What one pass is working with: the engine, the target and the budget it must stay inside. */
     private class Pass(
         val engine: TranslationEngine,
+        /** The engine the owner picked — the one the chain was built from. */
+        val option: TranslationEngineOption,
+        /** 0.5.38: the picked engine first, then the engines behind it. */
+        val chain: List<Pair<TranslationEngineOption, TranslationEngine>>,
         val target: String,
         val onDevice: Boolean,
         /** Whether the engine takes several lines in one request. */
@@ -963,6 +1071,13 @@ class TitleTranslator(
         var batchedLines = 0
         var requests = 0
 
+        /** 0.5.38: lines handed to an engine, the engine that answered last, and how far the pass
+         * had to walk down the chain; a stale "same language" row it took back. */
+        var sentLines = 0
+        var answeredBy: String? = null
+        var fallbackIndex = 0
+        var staleSame = 0
+
         /**
          * 0.5.37: lines the pass meant to translate and did not get to — the deadline or the
          * allowance came first, or the rows of the list were not even read. What the worker reads
@@ -983,6 +1098,10 @@ class TitleTranslator(
             examined += other.examined
             batchedLines += other.batchedLines
             requests += other.requests
+            sentLines += other.sentLines
+            staleSame += other.staleSame
+            answeredBy = answeredBy ?: other.answeredBy
+            fallbackIndex = maxOf(fallbackIndex, other.fallbackIndex)
             error = error ?: other.error
             budgetSpent = budgetSpent || other.budgetSpent
             stoppedEarly = stoppedEarly || other.stoppedEarly
@@ -1012,6 +1131,23 @@ class TitleTranslator(
          * list still has work for another pass, whatever the reason the pass stopped for.
          */
         val remaining: Int = 0,
+        /** 0.5.38: the rows the list gave the pass. */
+        val rows: Int = 0,
+        /** 0.5.38: lines the pass looked at (cached ones included). */
+        val examined: Int = 0,
+        /** 0.5.38: lines that went to an engine. */
+        val sent: Int = 0,
+        val requests: Int = 0,
+        /** 0.5.38: the engine that answered the last request (picked one unless it fell back). */
+        val engineTag: String? = null,
+        val pickedEngine: String? = null,
+        /** 0.5.38: what the pass said when it did nothing at all ("NO_KEY", "OFF", ...). */
+        val outcome: TitlePassOutcome? = null,
+        /** 0.5.38: what a stale "same language" row cost: taken back and asked again. */
+        val staleSame: Int = 0,
+        val elapsedMillis: Long = 0,
+        /** 0.5.38: the language the pass was translating onto. */
+        val target: String = "",
     )
 
     companion object {
@@ -1054,5 +1190,49 @@ class TitleTranslator(
          * [BATCH_MAX_CHARS] characters at a time.
          */
         const val PARALLEL_BATCHES = 4
+    }
+}
+
+/**
+ * 0.5.38: the last pass over the headlines, written as one short text. Every number here answers a
+ * question the owner's report ("the headlines are not translated") raises: did the pass run at all
+ * (`why`), what engine did it pick and which one answered (`picked`, `answered`), how many rows and
+ * lines it saw, how many it sent, what the cache had already settled, what failed and why, and how
+ * long it took. Nothing here is cut: the settings screen shows it whole.
+ */
+object TitlePassReportText {
+    private val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+
+    fun format(report: TitleTranslator.Report, at: Long = System.currentTimeMillis()): String {
+        val first = buildString {
+            append("title_pass ").append(stamp.format(java.util.Date(at)))
+            report.outcome?.let { append("  why=").append(it.logWord) }
+        }
+
+        val engines = "picked=" + (report.pickedEngine ?: "?") +
+            " answered=" + (report.engineTag ?: "?") +
+            " target=" + (report.target ?: "?")
+
+        val lines = "rows=" + report.rows +
+            " examined=" + report.examined +
+            " sent=" + report.sent +
+            " titles=" + report.titles +
+            " summaries=" + report.summaries
+
+        val cache = "same_language=" + report.sameLanguage +
+            " cached_same=" + report.cachedSame +
+            " cached_unsupported=" + report.cachedUnsupported +
+            " stale_same=" + report.staleSame +
+            " skipped_by_alphabet=" + report.skippedByAlphabet +
+            " undetected=" + report.sentUndetected
+
+        val net = "requests=" + report.requests +
+            " failed=" + report.failed +
+            " error=" + (report.error?.name ?: "none") +
+            " remaining=" + report.remaining +
+            " stopped=" + (if (report.stoppedEarly) "deadline" else "no") +
+            " elapsed_ms=" + report.elapsedMillis
+
+        return listOf(first, engines, lines, cache, net).joinToString(separator = "\n")
     }
 }

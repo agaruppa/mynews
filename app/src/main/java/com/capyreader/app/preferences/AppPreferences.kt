@@ -254,6 +254,15 @@ class AppPreferences(context: Context) {
         get() = preferenceStore.getBoolean("translation_language_asked", false)
 
     /**
+     * 0.5.38: the last pass over the headlines as one short text — when, which engine answered,
+     * what it looked at and what it came to. Written at the end of every pass and shown in the
+     * translation settings as it is, so the owner can read (and photograph) what the pass did
+     * instead of a phone log that cannot be reached.
+     */
+    val titlePassReport: Preference<String>
+        get() = preferenceStore.getString("title_pass_report", "")
+
+    /**
      * Characters of source text per local day. Zero disables the limit.
      *
      * The stored number is read through [TranslationDailyLimit.normalize]: a value that is not on

@@ -103,6 +103,10 @@ class AiSettingsViewModel(
     var requestsToday by mutableStateOf(budget.consumed())
         private set
 
+    /** 0.5.38: the last pass over the headlines, verbatim, for the read-only line of the screen. */
+    val titlePassReport: String
+        get() = appPreferences.titlePassReport.get()
+
     val hasKey: Boolean
         get() = maskedKey != null
 

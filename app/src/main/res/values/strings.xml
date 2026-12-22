@@ -637,4 +637,6 @@
     <string name="archive_keep_year">A year</string>
     <string name="archive_keep_never">Never</string>
     <string name="article_status_write_failed">Could not save article status. Please try again.</string>
+    <string name="ai_settings_title_pass_report">Last headline pass</string>
+    <string name="ai_settings_title_pass_report_empty">Has not run yet</string>
 </resources>

@@ -477,6 +477,23 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
             },
             style = MaterialTheme.typography.bodyMedium,
         )
+
+        // 0.5.38: what the last pass over the headlines did. Read only and never cut: the owner
+        // photographs this line when the headlines are not translated, and the numbers name the
+        // reason (no key, no engine, every line cached as same-language, an engine error, the
+        // deadline spent on reading the list).
+        Text(
+            text = stringResource(R.string.ai_settings_title_pass_report),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+
+        Text(
+            text = viewModel.titlePassReport.ifBlank {
+                stringResource(R.string.ai_settings_title_pass_report_empty)
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 
     if (isDeleteKeyOpen) {

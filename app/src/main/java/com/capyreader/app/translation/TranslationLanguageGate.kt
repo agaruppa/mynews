@@ -242,7 +242,18 @@ class TranslationLanguageGate(
 
         val byAlphabet = AlphabetRules.verdict(text, targetLanguage) == AlphabetVerdict.NOT_TARGET
 
-        val language = normalizeLanguageTag(known) ?: normalizeLanguageTag(detect(text))
+        val named = normalizeLanguageTag(known) ?: normalizeLanguageTag(detect(text))
+
+        // 0.5.38: the letters are authoritative. [AlphabetVerdict.NOT_TARGET] means the script of
+        // the target language is absent from the text, so the text cannot be in the target
+        // language — and a detector that names the target for it (the platform one reads a short
+        // Latin headline as the phone's own language) is simply wrong. That wrong answer used to
+        // win: the line was written into the cache as "already in the target language" under the
+        // feed engine, every later pass and every article of the same headline read that row and
+        // sent nothing, and the headline stayed in its own language for good. When the two
+        // disagree the language is left unnamed (the chat model is given the line and answers an
+        // already-target segment unchanged) and the line is never settled as the target.
+        val language = if (byAlphabet && named == targetLanguage) null else named
 
         if (language == null) {
             return if (onDevice) {

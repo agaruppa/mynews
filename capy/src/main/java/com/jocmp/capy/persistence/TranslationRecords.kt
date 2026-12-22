@@ -76,6 +76,13 @@ class TranslationRecords(private val database: Database) {
      * A hit from any engine, [preferredEngine] first. The article list shows a headline translated
      * by whichever engine reached it first — the load pass runs on the on-device engine even when
      * the reader was set to the chat model.
+     *
+     * 0.5.38: only a row that really holds a translation counts ([TranslationSegmentStatus.OK]).
+     * A row written down as "already in the target language" (or as untranslatable by an engine)
+     * carries the source text itself, and the list used to draw it as though it were the
+     * translation: the row looked translated and stayed in its own language for good. Such a row
+     * is not an answer to "show me the translated headline" — the line stays missing, the list says
+     * so ([hasMissing]) and a pass is asked for.
      */
     suspend fun findByHashesAnyEngine(
         sourceHashes: List<String>,
@@ -92,6 +99,10 @@ class TranslationRecords(private val database: Database) {
             .findAnyByHashes(sourceHashes = sourceHashes, targetLanguage = targetLanguage)
             .executeAsList()
             .forEach { row ->
+                if (TranslationSegmentStatus.fromDatabase(row.status) != TranslationSegmentStatus.OK) {
+                    return@forEach
+                }
+
                 val current = chosen[row.source_hash]
 
                 if (current == null || (row.engine == preferredEngine && current.first != preferredEngine)) {
@@ -100,6 +111,24 @@ class TranslationRecords(private val database: Database) {
             }
 
         chosen.mapValues { (_, value) -> value.second }
+    }
+
+    /**
+     * 0.5.38: drops one row of the cache. Used to take back a row that says "already in the target
+     * language" for a line whose own letters prove the opposite (a Latin headline written down as
+     * Russian): such a row is a wrong verdict, and left in place it freezes the line for good —
+     * every later pass reads it and sends nothing.
+     */
+    suspend fun deleteSegment(
+        sourceHash: String,
+        targetLanguage: String,
+        engine: String,
+    ) = withIOContext {
+        queries.deleteSegment(
+            sourceHash = sourceHash,
+            targetLanguage = targetLanguage,
+            engine = engine,
+        )
     }
 
     /** Moves whenever a block is stored or dropped: the list re-reads its translated titles on it. */

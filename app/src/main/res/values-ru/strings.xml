@@ -644,4 +644,6 @@
     <string name="mark_read_on_open_after_scroll">После прочтения до конца</string>
     <string name="mark_read_on_open_manual">Только вручную</string>
     <string name="article_status_write_failed">Не удалось сохранить статус статьи. Повторите попытку.</string>
+    <string name="ai_settings_title_pass_report">Последний проход заголовков</string>
+    <string name="ai_settings_title_pass_report_empty">Ещё не запускался</string>
 </resources>

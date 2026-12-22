@@ -8,6 +8,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.38] - 2026-12-22
+
+### Fixed
+
+- A headline whose letters contradict the detector is no longer settled as "already in the target
+  language". The platform language detector reads a short Latin headline on a Russian phone as
+  Russian; `TranslationLanguageGate.decide` computed the alphabet verdict, saw the target's script
+  is absent from the line (`AlphabetVerdict.NOT_TARGET` — "the text cannot be in the target
+  language"), and then let the detector's answer win anyway. The headline was written into
+  `translation_segments` as `SAME_LANGUAGE` under the feed engine, and from that moment every pass,
+  the article and the list read that row and asked for nothing: the headline stayed in English for
+  good, through every refresh and every forced pass, while the article body — other hashes — was
+  translated normally. The letters now win: when the detector names the target for a text that has
+  none of the target's script, the language is left unnamed (the chat model is given the line and
+  answers an already-target segment unchanged; the on-device engine is not handed a source it
+  cannot trust) and the line is sent, never written down as the target.
+- A row already poisoned that way is taken back. The headline pass no longer trusts a cached
+  `SAME_LANGUAGE` verdict for a line whose own letters prove the opposite: it deletes the row
+  (`TranslationRecords.deleteSegment`) and asks the engine again, so a list that was frozen by the
+  old rule recovers by itself on the next pass (`stale_same_language` in the journal).
+- The list no longer draws a row that is not a translation. `TranslatedLinesSource` reads through
+  `TranslationRecords.findByHashesAnyEngine`, which used to return any row of the target language
+  whatever its status — a `SAME_LANGUAGE` (or `UNSUPPORTED`) row holds the source text itself, so
+  the row looked translated and showed the original words, and the "rows are still missing" check
+  (`hasMissing`) saw nothing to ask for. Only `OK` rows count as a translation now, and a line
+  without one stays missing so a pass is requested.
+- The headline pass has the chain behind it, as the body has. It called the picked engine directly
+  and nothing else: a refused engine (a rejected key, a model the provider does not serve, a 429, a
+  timeout) meant the body of the article was still translated by the next engine of the chain
+  (LLM → Google → ML Kit) — a translated article over an original headline, pass after pass, with
+  no error shown anywhere. A batch the picked engine cannot answer is now asked of the next engine
+  of the chain (`title_translation:fallback`), and the pass remembers how far down the chain it had
+  to walk so the rest of the pass goes straight there. A spent daily allowance is still not a
+  reason to try another engine.
+
+### Added
+
+- The headline pass writes down what it did, where the owner can read it. Every pass leaves
+  `title_pass_report` in the preferences — time, `why` when it did nothing, the engine picked and
+  the engine that answered, `target`, `rows`, `examined`, `sent`, `titles`, `summaries`, what the
+  cache had already settled (`same_language`, `cached_same`, `cached_unsupported`, `stale_same`,
+  `skipped_by_alphabet`, `undetected`), `requests`, `failed`, `error`, `remaining`, `stopped`,
+  `elapsed_ms` — and the translation settings (ИИ и перевод) show it verbatim under «Последний
+  проход заголовков», never cut. The journal line `title_translation` carries the same numbers
+  (`rows`, `examined`, `sent`, `target`, `picked`, `answered_by`, `fallback`, `elapsed_ms`).
+
 ## [0.5.37] - 2026-12-22
 
 ### Fixed

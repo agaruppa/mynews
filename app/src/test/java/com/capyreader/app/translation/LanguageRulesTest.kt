@@ -173,14 +173,28 @@ class LanguageRulesTest {
         assertEquals(LanguageDecision.Action.TRANSLATE, sent.action)
         assertTrue(sent.undetected)
 
-        // The letters say "not Russian", the detector says Russian: there is nothing to translate.
-        val same = TranslationLanguageGate(detect = { "ru" }).decide(
+        // 0.5.38: the letters say "not Russian" and the detector says Russian. The detector is
+        // wrong — the target's script is absent from the line — and its answer used to win: the
+        // line was written into the cache as SAME_LANGUAGE and stayed English for good. Now the
+        // contradiction leaves the language unnamed: the on-device engine is not sent the line,
+        // the chat model is asked, and the line is never settled as the target.
+        val contradiction = TranslationLanguageGate(detect = { "ru" }).decide(
             text = latinOnly,
             target = "ru",
             onDevice = true,
         )
 
-        assertEquals(LanguageDecision.Action.SAME_LANGUAGE, same.action)
-        assertEquals("ru", same.language)
+        assertEquals(LanguageDecision.Action.LEAVE_ORIGINAL, contradiction.action)
+        assertNull("a language the letters contradict is not passed on", contradiction.language)
+        assertTrue(contradiction.byAlphabet)
+
+        val chatModel = TranslationLanguageGate(detect = { "ru" }).decide(
+            text = latinOnly,
+            target = "ru",
+            onDevice = false,
+        )
+
+        assertEquals(LanguageDecision.Action.TRANSLATE, chatModel.action)
+        assertNull(chatModel.language)
     }
 }

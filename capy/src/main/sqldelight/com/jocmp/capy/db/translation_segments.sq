@@ -58,6 +58,12 @@ WHERE rowid IN (
 
 -- A change counter for the list: the translated titles it shows are re-read when this moves, so a
 -- block the background pass stored appears without restarting the app.
+deleteSegment:
+DELETE FROM translation_segments
+WHERE source_hash = :sourceHash
+  AND target_language = :targetLanguage
+  AND engine = :engine;
+
 countSegments:
 SELECT COUNT(*) FROM translation_segments;
 
