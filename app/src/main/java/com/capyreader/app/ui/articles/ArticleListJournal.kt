@@ -119,6 +119,15 @@ fun ArticleListJournal(
     onIssueChange: (issue: List<JournalRow>) -> Unit = {},
     /** The one substitution point of the app: the screen's view model turns an article into a row. */
     itemFor: suspend (Article) -> ArticleItem = { it.toItem(translated = null) },
+    /**
+     * 0.5.40: how many times the translation cache has moved. The issue is read once, the cards are
+     * rebuilt whenever this changes — the journal is the layout of the unread list, and it used to
+     * build its cards in the same read as the issue and never look at the cache again: a pass that
+     * translated the headlines wrote them down and the cards on the screen kept the English ones
+     * until the filter changed or the app restarted. The paged list has always followed the cache
+     * (`withTranslatedItems`); this is the same rule for the issue.
+     */
+    translationVersion: Long = 0L,
     perFeedLimit: Int = DefaultJournalPerFeedLimit,
     noteFilter: NoteFilterSettings = NoteFilterSettings(),
     dimReadArticles: Boolean = true,
@@ -135,20 +144,30 @@ fun ArticleListJournal(
     var issueItems by remember { mutableStateOf(emptyMap<String, ArticleItem>()) }
 
     LaunchedEffect(filter, since, perFeedLimit, folders) {
-        val loaded = withContext(Dispatchers.IO) {
-            val rows = loadJournalIssue(
+        issue = withContext(Dispatchers.IO) {
+            loadJournalIssue(
                 account = account,
                 filter = filter,
                 since = since,
                 perFeedLimit = perFeedLimit,
                 folders = folders,
             )
+        }
+    }
 
-            rows to rows.associate { row -> row.article.id to itemFor(row.article) }
+    // 0.5.40: the cards are built from the issue and from the translation cache, and rebuilt when
+    // the cache moves. Nothing is loaded from the database again here — the issue is a snapshot,
+    // only the two lines of each row follow the translations the pass stored.
+    LaunchedEffect(issue, translationVersion) {
+        if (issue.isEmpty()) {
+            issueItems = emptyMap()
+
+            return@LaunchedEffect
         }
 
-        issue = loaded.first
-        issueItems = loaded.second
+        issueItems = withContext(Dispatchers.IO) {
+            issue.associate { row -> row.article.id to itemFor(row.article) }
+        }
     }
 
     // The unread counter the screen draws is the issue's own: an article the limit kept out of the

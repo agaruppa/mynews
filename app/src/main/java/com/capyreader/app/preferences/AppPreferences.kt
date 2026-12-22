@@ -20,6 +20,7 @@ import com.capyreader.app.preferences.AndroidPreferenceStore
 import com.jocmp.capy.preferences.Preference
 import com.jocmp.capy.preferences.PreferenceStore
 import com.capyreader.app.translation.TranslationDailyLimit
+import com.capyreader.app.translation.feedEngineInMode
 import com.jocmp.capy.preferences.getEnum
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -177,13 +178,33 @@ class AppPreferences(context: Context) {
     /**
      * The feed engine the owner picked, or null while nothing is stored: the build's own default
      * (`TranslationEngines.defaultOption`) then wins.
+     *
+     * 0.5.40: in "one engine for everything" the feed engine IS the article engine — the one row
+     * the screen shows. The stored feed key used to win regardless of the mode, so an install that
+     * picked the chat model for articles, switched the mode to single and never touched a feed row
+     * that was hidden from it kept translating the headlines with the build's default (Google)
+     * while the screen, the report of the settings and the reader all said "llm". The mode is read
+     * here, in the one place the engine of the pass comes from ([feedEngineInMode]).
      */
     val storedFeedEngine: TranslationEngineOption?
-        get() = feedEngine.let { if (it.isSet()) it.get() else null }
+        get() {
+            val feed = feedEngine.let { if (it.isSet()) it.get() else null }
+            val article = articleEngine.let { if (it.isSet()) it.get() else null }
+
+            return feedEngineInMode(
+                mode = translationEngineMode.get(),
+                feed = feed,
+                article = article,
+            )
+        }
 
     /** The article engine the owner picked, or null while nothing is stored. */
     val storedArticleEngine: TranslationEngineOption?
         get() = articleEngine.let { if (it.isSet()) it.get() else null }
+
+    /** 0.5.40: what the headline pass translates with, written into its report (`mode=`, `feed=`). */
+    val translationEngineModeId: String
+        get() = translationEngineMode.get().id
 
     /**
      * P1: when a translation runs by itself — never, on open, on the button, or in the background

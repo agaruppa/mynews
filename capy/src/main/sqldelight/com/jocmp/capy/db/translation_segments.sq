@@ -78,3 +78,21 @@ SELECT COUNT(*) FROM translation_segments;
 
 countArticles:
 SELECT COUNT(DISTINCT article_id) FROM translation_segments;
+
+-- 0.5.40: the translation cache as a number the owner can read and act on: how many rows there
+-- are, of which kind, how big, and from when to when.
+countByStatus:
+SELECT status, COUNT(*) AS total FROM translation_segments GROUP BY status;
+
+oldestCreatedAt:
+SELECT COALESCE(MIN(created_at), 0) FROM translation_segments;
+
+newestCreatedAt:
+SELECT COALESCE(MAX(created_at), 0) FROM translation_segments;
+
+-- 0.5.40: the cache is a cache — the two ways to drop it by hand from the settings.
+deleteAll:
+DELETE FROM translation_segments;
+
+deleteByStatus:
+DELETE FROM translation_segments WHERE status = :status;

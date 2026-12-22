@@ -108,6 +108,12 @@ data class TranslationResult(
      * a block this engine cannot translate. Neither is counted as a translation. */
     val cachedSame: Int = 0,
     val cachedUnsupported: Int = 0,
+    /**
+     * 0.5.40: segments the engine was asked for and answered with the source itself — the endpoint
+     * returned the line untranslated. Such an answer is not a translation and is not written into
+     * the cache; the line keeps its own words and the pass says how many it was.
+     */
+    val untranslated: Int = 0,
 )
 
 /**
@@ -416,7 +422,24 @@ class ArticleTranslator(
             // the segments left the phone in that order and the answer has exactly that length, so
             // position is the one reading that cannot shift a line onto its neighbour's answer.
             val linedUp = batch.count { byIndex.containsKey(it.index) }
-            val positional = linedUp < batch.size && parsed.size == batch.size
+
+            // 0.5.40: position is a last resort and it is bounded. It is taken only when the answer
+            // carries exactly one entry per segment sent, every entry carries its own distinct `i`
+            // (the prompt asks for the `i` to be copied as it arrived, so an answer without one
+            // broke that rule), and at least one index does line up — an answer whose indices all
+            // match nothing is not an answer read by position, it is a wrong answer. A wrong
+            // answer is asked again instead of being written into the cache under a guess: a
+            // translated line stored under the wrong hash is a lie the next pass reads back as
+            // done. It is never stored: nothing below fills `values` in that case.
+            val distinctIndices = parsed.map { it.index }.toSet().size == parsed.size
+            val positional = linedUp < batch.size &&
+                parsed.size == batch.size &&
+                distinctIndices &&
+                (batch.size == 1 || linedUp >= 1)
+
+            if (linedUp == 0 && !positional) {
+                return Outcome.Retry
+            }
 
             batch.forEachIndexed { position, segment ->
                 val candidate = if (positional) {

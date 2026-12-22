@@ -390,6 +390,22 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
             )
         }
 
+        // 0.5.40: the translation cache itself, read-only: rows by kind, size, oldest and newest.
+        // Nothing purged the table before this build — a pass now drops rows older than thirty
+        // days on its own, so this line only says what is there.
+        Text(
+            text = stringResource(R.string.ai_settings_translation_cache_title),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+
+        Text(
+            text = viewModel.translationCacheSummary.ifBlank {
+                stringResource(R.string.ai_settings_translation_cache_empty)
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+
         TranslationChoice(
             title = stringResource(R.string.ai_settings_engine_mode_title),
             value = engineModeLabel(viewModel.engineMode),
@@ -441,6 +457,27 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
                     viewModel.onArticleEngineChange(it)
                     isArticleEngineMenuOpen = false
                 },
+            )
+        }
+
+        // 0.5.40: the engine the headline pass really uses, written out on the screen. In "one
+        // engine for everything" the picker shows one row; this line is what the pass reads, so a
+        // disagreement is visible instead of being discovered from the list.
+        Text(
+            text = stringResource(
+                R.string.ai_settings_feed_engine_used,
+                engineLabel(viewModel.feedEngineInUse),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
+        if (viewModel.feedEngineDrifts) {
+            Text(
+                text = stringResource(R.string.ai_settings_engine_split_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 

@@ -582,6 +582,10 @@
     <string name="ai_settings_engine_google">Google (без ключа)</string>
     <string name="ai_settings_engine_llm">Нейросеть (ваша модель)</string>
     <string name="ai_settings_engine_mlkit">ML Kit (на устройстве)</string>
+    <string name="ai_settings_feed_engine_used">Движок прохода по заголовкам: %1$s</string>
+    <string name="ai_settings_engine_split_warning">Режим «один движок на всё», но проход по заголовкам идёт другим движком. Выберите движок ещё раз.</string>
+    <string name="ai_settings_translation_cache_title">Кэш переводов</string>
+    <string name="ai_settings_translation_cache_empty">Ещё не прочитан</string>
     <string name="ai_settings_engine_mlkit_hint">Переводит на телефоне. Языковая модель скачивается один раз; ссылки и курсив внутри абзаца теряются.</string>
     <string name="ai_settings_engine_manual">Вручную — Google Translate</string>
     <string name="ai_settings_when_title">Когда переводить</string>

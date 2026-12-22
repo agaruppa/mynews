@@ -54,6 +54,7 @@ val settingsModule = module {
             budget = get(),
             translationEngines = get(),
             titlePassRunner = get(),
+            translationRecords = get(),
         )
     }
     viewModel {

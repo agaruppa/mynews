@@ -179,6 +179,9 @@ fun ArticleScreen(
     val articleListLayout by appPreferences.articleListOptions.layout.asState()
     val articleListGrouping by appPreferences.articleListOptions.grouping.asState()
     val journalPerFeedLimit by appPreferences.articleListOptions.journalPerFeedLimit.asState()
+    // 0.5.40: the journal reads the translation cache on its own, so it follows the cache through
+    // the view model's counter instead of the pager's emissions.
+    val translationVersion by viewModel.translationVersion.collectAsStateWithLifecycle()
 
     val articleList by viewModel.articleList.collectAsStateWithLifecycle()
     val quotaSummary by viewModel.quotaSummary.collectAsStateWithLifecycle(initialValue = null)
@@ -779,6 +782,7 @@ fun ArticleScreen(
                                                     perFeedLimit = journalPerFeedLimit,
                                                     onIssueChange = { journalIssueRows = it },
                                                     itemFor = viewModel::itemFor,
+                                                    translationVersion = translationVersion,
                                                     noteFilter = noteFilterSettings,
                                                     selectedArticleKey = selectedArticleID,
                                                     listState = listState,

@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.map
 import androidx.paging.cachedIn
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.flowOf
 import com.capyreader.app.R
 import com.capyreader.app.common.isOnWifi
@@ -142,6 +143,15 @@ class ArticleScreenViewModel(
             ?.debounce { (index, _) -> if (index == 0) FIRST_TRANSLATION_TICK_MS else TRANSLATION_DEBOUNCE_MS }
             ?.map { it.value }
             ?: flowOf(0L)
+
+    /**
+     * 0.5.40: how many times the cache has moved, for the layouts that do not read the pager (the
+     * journal builds its own issue from the database). One shared count, so the journal and the
+     * paged list follow the same writes.
+     */
+    val translationVersion: StateFlow<Long> = translationTicks
+        .scan(0L) { seen, _ -> seen + 1 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
     private val externalSearch = ExternalSearchState(
         search = externalNewsSearch,
         scope = viewModelScope,
@@ -456,8 +466,8 @@ class ArticleScreenViewModel(
      */
     @OptIn(FlowPreview::class)
     private fun Flow<PagingData<Article>>.withTranslatedItems(): Flow<PagingData<ArticleItem>> =
-        combine(translationTicks) { page, _ ->
-            translationGeneration += 1
+        combine(translationVersion) { page, version ->
+            translationGeneration = maxOf(translationGeneration + 1, version)
             page
         }.map { page ->
             page.map { article -> itemFor(article) }
@@ -475,7 +485,11 @@ class ArticleScreenViewModel(
             return article.toItem(translated = null)
         }
 
-        return article.toItem(translated = source.lines(article, generation = translationGeneration))
+        // 0.5.40: the generation is the cache's own count, so the journal — which reads the cache
+        // without going through the pager — never hands the source a stale "this line is missing".
+        val generation = maxOf(translationGeneration, translationVersion.value)
+
+        return article.toItem(translated = source.lines(article, generation = generation))
     }
 
     private fun pagerFlow(key: ArticlePagerKey): Flow<PagingData<Article>> {

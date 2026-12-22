@@ -11,13 +11,16 @@ import com.capyreader.app.preferences.TranslationEngineMode
 import com.capyreader.app.preferences.TranslationEngineOption
 import com.capyreader.app.preferences.TranslationLanguages
 import com.capyreader.app.preferences.TranslationTrigger
+import com.capyreader.app.translation.TitlePassReportText
 import com.capyreader.app.translation.TitlePassRunner
 import com.capyreader.app.translation.TranslationDailyLimit
 import com.capyreader.app.translation.TranslationEngines
 import com.jocmp.capy.common.launchIO
 import com.jocmp.capy.common.withUIContext
 import com.jocmp.capy.logging.CapyLog
+import com.jocmp.capy.persistence.TranslationRecords
 import com.jocmp.capy.translation.ConnectionStatus
+import com.jocmp.capy.translation.TranslationSegmentStatus
 import com.jocmp.capy.translation.LlmClient
 import com.jocmp.capy.translation.LlmConfig
 import com.jocmp.capy.translation.LlmProvider
@@ -35,6 +38,7 @@ class AiSettingsViewModel(
     private val budget: TranslationBudget,
     private val translationEngines: TranslationEngines,
     private val titlePassRunner: TitlePassRunner? = null,
+    private val translationRecords: TranslationRecords? = null,
 ) : ViewModel() {
     var provider by mutableStateOf(savedProvider())
         private set
@@ -116,6 +120,46 @@ class AiSettingsViewModel(
     /** 0.5.39: true while the "translate the headlines now" button runs its pass. */
     var titlePassRunning by mutableStateOf(false)
         private set
+
+    /**
+     * 0.5.40: the translation cache as one line the owner can read: rows by kind, size, oldest and
+     * newest stamp. Nothing in the app purged that table before this build, so the question "is the
+     * cache stuffed" is answered here in numbers.
+     */
+    var translationCacheSummary by mutableStateOf("")
+        private set
+
+    fun refreshTranslationCache() {
+        val records = translationRecords ?: return
+
+        viewModelScope.launchIO {
+            runCatching {
+                val byStatus = records.countByStatus()
+                val rows = records.countAll()
+                val bytes = records.totalBytes()
+                val oldest = records.oldestCreatedAt()
+                val newest = records.newestCreatedAt()
+
+                withUIContext {
+                    translationCacheSummary =
+                        "rows=" + rows +
+                            " ok=" + (byStatus[TranslationSegmentStatus.OK] ?: 0) +
+                            " same_language=" + (byStatus[TranslationSegmentStatus.SAME_LANGUAGE] ?: 0) +
+                            " unsupported=" + (byStatus[TranslationSegmentStatus.UNSUPPORTED] ?: 0) +
+                            " bytes=" + bytes +
+                            " oldest=" + stamp(oldest) +
+                            " newest=" + stamp(newest)
+                }
+            }
+        }
+    }
+
+    private fun stamp(at: Long): String =
+        if (at > 0) TitlePassReportText.stampText(at) else "-"
+
+    init {
+        refreshTranslationCache()
+    }
 
     /**
      * 0.5.39: the same pass the worker runs, in this screen coroutine and without WorkManager, so
@@ -287,7 +331,30 @@ class AiSettingsViewModel(
     fun onEngineModeChange(value: TranslationEngineMode) {
         engineMode = value
         appPreferences.translationEngineMode.set(value)
+
+        // 0.5.40: "one engine for everything" is one key or it is a lie. In this mode the screen
+        // shows the article row and hides the feed row, so switching the mode used to leave the
+        // stored feed engine at whatever it was (the build's default, Google, for an install that
+        // never picked one) while the visible row said "llm" — and the headline pass read the
+        // hidden key. The hidden key follows the one the owner sees.
+        if (value == TranslationEngineMode.SINGLE) {
+            appPreferences.feedEngine.set(articleEngine)
+        }
     }
+
+    /**
+     * 0.5.40: the engine the headline pass will really use, shown on the screen next to the picker
+     * so "the picker says one thing and the list is translated by another" can be seen instead of
+     * discovered a day later.
+     */
+    val feedEngineInUse: TranslationEngineOption
+        get() = translationEngines.resolve(
+            translationEngines.selectedOption(appPreferences.storedFeedEngine)
+        )
+
+    /** True when the mode promises one engine and the two stored answers still disagree. */
+    val feedEngineDrifts: Boolean
+        get() = engineMode == TranslationEngineMode.SINGLE && feedEngineInUse != articleEngine
 
     /**
      * In "one engine" mode the visible row writes both keys, so the split cannot drift while it is

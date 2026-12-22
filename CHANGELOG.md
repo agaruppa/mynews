@@ -8,6 +8,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.40] - 2026-12-22
+
+### Fixed
+
+- "One engine for everything" is now the engine the headline pass really uses. The settings screen
+  in `single` mode shows one row — the article engine — and hides the feed row; the headline pass
+  read the stored feed key, which for an install that had never picked one was not stored at all and
+  therefore the build's default (Google). Switching the mode wrote the mode and nothing else, so the
+  owner's report of 0.5.39 — «Режим движка: Один движок на всё», model `deepseek-chat`, key stored,
+  target `ru` — came out as `picked=google answered=google`, `rows=300 sent=225 titles=113
+  summaries=112 failed=0`, and the list stayed English. The mode is now read where the engine of the
+  pass is read (`AppPreferences.storedFeedEngine` → `feedEngineInMode`), so in `single` the feed
+  engine IS the article engine and a feed key left over from an earlier `mixed` choice (or a key
+  that was never stored) can no longer win over the engine the screen shows. Switching to `single`
+  also writes the feed key to the engine the single row displays, so the hidden key cannot drift
+  while it is hidden.
+- The settings say which engine the headline pass uses. Under the engine picker the screen now
+  reads «Движок прохода по заголовкам: …», and if the mode promises one engine and the two stored
+  answers still disagree the line is shown in red with «Выберите движок ещё раз». The pass report
+  gained `mode=single|mixed` on its engines line.
+- An answer of the Google endpoint that is the line itself is no longer written down as a
+  translation. `GoogleGtxEngine` stored every non-blank answer as an `OK` row of
+  `translation_segments` and counted it in `translated`: the endpoint answers the text unchanged
+  when the languages of the request are the same (and answers a name or an abbreviation with
+  itself), so the pass could report `titles=113 summaries=112 failed=0` over lines that were never
+  translated, the list read those rows as translations and drew the English headline, and
+  `hasMissing` saw nothing left to ask for — the line was frozen. An answer equal to the source for
+  a line that carries none of the target language's script (`googleAnswerIsTranslation`) is now not
+  a translation: nothing is cached, the line keeps its own words and the pass says how many such
+  answers it got (`untranslated=` in the report, `cached_same`/`cached_unsupported` on the Google
+  journal line).
+- The Google engine reads the status of a cached row it is about to reuse. `translateArticle` took
+  any row of the engine whatever its status and counted it in `translated`, so a `SAME_LANGUAGE` row
+  (the block's own words) came back as a translation the endpoint never made. Only `OK` rows are
+  translations now; a settled block keeps its own words, is counted (`cachedSame`,
+  `cachedUnsupported`) and is not sent again.
+- The journal — the cards layout of the unread list — follows the translation cache. It built its
+  cards in the same read as the issue and never looked at `translation_segments` again, so a pass
+  that translated the headlines wrote them down while the cards already on the screen kept the
+  English ones until the filter changed or the app restarted; the paged list has always followed the
+  cache (`withTranslatedItems`). The view model now exposes the cache's own counter
+  (`translationVersion`) and `ArticleListJournal` rebuilds its cards when it moves, without
+  reloading the issue.
+
+- A cached `SAME_LANGUAGE` verdict no longer freezes a line whose own letters contradict it, on the
+  decision as well as in the cache. The language decision is taken on the row's sample — the
+  headline glued to the first lines of the excerpt — and a Russian excerpt under an English
+  headline named the target for the whole row: the headline was settled as `SAME_LANGUAGE` on every
+  pass (written down again, or read from the cache), which is how `stale_same=0` came out of a pass
+  whose headlines were all English. A line with none of the target's script is now sent, unnamed,
+  and never written down as the target; a stale row is deleted (`TranslationRecords.deleteSegment`)
+  and asked again, so a list frozen by the old rule recovers by itself on the next pass.
+- The translation cache is pruned by itself. `TranslationRecords.deleteOlderThan` was never called
+  from the app, so `translation_segments` only ever grew; every headline pass now drops the rows
+  older than thirty days (`TitleTranslator.CACHE_RETENTION_DAYS`, starred articles kept by the query
+  itself) and says how many it dropped in the report (`pruned=`).
+- The headline pass no longer trusts a model answer that renumbered every segment. The positional
+  reading added in 0.5.39 was unbounded: an answer of the right length with indices that match
+  nothing was still written into the cache position by position. It is taken now only when the
+  answer carries exactly one entry per segment with distinct indices, at least one index lines up
+  (or there is one segment in the batch), and otherwise the batch is asked again — a wrong answer is
+  never stored under a guessed hash.
+
+### Added
+
+- The pass report traces one or two headlines of the pass all the way to what the list draws:
+  `sample 1: "Learning Action-Conditioned…" hash=… cache=OK/google/"Изучение…" list="Изучение…"` —
+  the line, its cache key, the row the pass engine's cache holds for it (status, engine, text) and
+  the text the list picks through `findByHashesAnyEngine` (`none` when the cache holds nothing). Two
+  lines are enough to tell "the engine wrote nothing" from "the engine wrote the line itself" from
+  "the list cannot see the row". The report also carries `untranslated=` and `mode=`, the stage
+  counters of the pass (`sent`, `received`, `parsed_ok`, `unchanged`, `persisted_ok`, `readback_ok`,
+  `ui_translated`), the raw and effective settings it ran with (`cfg: engine_mode=…
+  stored_feed_engine=… stored_article_engine=… effective_feed_engine=… effective_article_engine=…
+  target_language=… trigger=… language_filter=… reason=…`), what the two buckets held
+  (`buckets: skipped_by_alphabet=… (titles=… summaries=… sample=…) cached_same=… … rows_first=…`)
+  and the cache itself (`cache: rows=… ok=… same_language=… unsupported=… bytes=… oldest=… newest=…`).
+  The settings screen shows the cache numbers read-only; there is no manual button — the pass prunes
+  the cache by itself.
+- A JVM test on each cause: `SingleEngineFeedTest` (the engine of the feed in `single`/`mixed`, the
+  report's `mode=`/`untranslated=`/`sample` lines), `GoogleAnswerTranslationTest` (an answer that is
+  the line itself is not a translation) and `HeadlineCacheKeyTest` (the headline key is the same on
+  both ends of the pass, and a `SAME_LANGUAGE` row is not a translation for the list).
+
 ## [0.5.39] - 2026-12-22
 
 ### Fixed

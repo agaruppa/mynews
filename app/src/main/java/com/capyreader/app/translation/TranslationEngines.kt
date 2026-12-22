@@ -1,7 +1,27 @@
 package com.capyreader.app.translation
 
+import com.capyreader.app.preferences.TranslationEngineMode
 import com.capyreader.app.preferences.TranslationEngineOption
 import com.jocmp.capy.translation.TranslationEngine
+
+/**
+ * 0.5.40: which engine the feed — the headlines and the excerpts the list draws — really translates
+ * with, given the mode and the two stored answers.
+ *
+ * In [TranslationEngineMode.SINGLE] there is one engine and the screen shows one row, the article
+ * one; a feed answer left over from an earlier MIXED choice (or a key that was never stored at all,
+ * which reads as the build's default — Google) must not win over it. This is a plain function on
+ * purpose: the defect it fixes is a rule about two stored values, and a rule with no Android in it
+ * is a rule a JVM test can hold.
+ */
+fun feedEngineInMode(
+    mode: TranslationEngineMode,
+    feed: TranslationEngineOption?,
+    article: TranslationEngineOption?,
+): TranslationEngineOption? = when (mode) {
+    TranslationEngineMode.SINGLE -> article ?: feed
+    TranslationEngineMode.MIXED -> feed
+}
 
 /**
  * M12: the translation engines this build actually has. Only the ones bound in dependency

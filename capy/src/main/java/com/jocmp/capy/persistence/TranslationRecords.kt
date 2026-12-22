@@ -234,6 +234,36 @@ class TranslationRecords(private val database: Database) {
             deleted
         }
 
+    /** 0.5.40: rows of the cache by their status — how many are real translations, how many are not. */
+    suspend fun countByStatus(): Map<TranslationSegmentStatus, Long> = withIOContext {
+        queries
+            .countByStatus()
+            .executeAsList()
+            .mapNotNull { row ->
+                val status = TranslationSegmentStatus.fromDatabase(row.status)
+
+                row.total?.let { total -> status to total }
+            }
+            .toMap()
+    }
+
+    /** 0.5.40: the oldest and newest stamp in the cache — 0 when it is empty. */
+    suspend fun oldestCreatedAt(): Long = withIOContext {
+        queries.oldestCreatedAt().executeAsOne()
+    }
+
+    suspend fun newestCreatedAt(): Long = withIOContext {
+        queries.newestCreatedAt().executeAsOne()
+    }
+
+    /** 0.5.40: drops every row of the cache. The cache rebuilds itself on the next pass. */
+    suspend fun deleteAll(): Long = withIOContext { queries.deleteAll().value }
+
+    /** 0.5.40: drops the rows that hold no translation (`SAME_LANGUAGE`, `UNSUPPORTED`). */
+    suspend fun deleteByStatus(status: TranslationSegmentStatus): Long = withIOContext {
+        queries.deleteByStatus(status = status.storedValue).value
+    }
+
     suspend fun totalBytes(): Long = withIOContext {
         queries.totalBytes().executeAsOne()
     }

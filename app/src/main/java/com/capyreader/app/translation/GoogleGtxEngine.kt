@@ -13,6 +13,7 @@ import com.jocmp.capy.translation.TranslationError
 import com.jocmp.capy.translation.TranslationRequest
 import com.jocmp.capy.translation.TranslationResult
 import com.jocmp.capy.translation.TranslationSegment
+import com.jocmp.capy.translation.TranslationSegmentStatus
 import com.jocmp.capy.translation.UnlimitedTranslationBudget
 import com.jocmp.capy.translation.fragmentHash
 import com.jocmp.capy.translation.languagesMatch
@@ -268,6 +269,39 @@ internal fun googleBatches(
 }
 
 /**
+ * 0.5.40: may an answer of the endpoint be written down as a translation of [sourceHtml]?
+ *
+ * The endpoint answers the text unchanged when the source and target languages of the request are
+ * the same, and it also answers a name, a brand or an abbreviation with itself. The two cases look
+ * alike in the answer and are told apart by the letters of the source: when the line carries none
+ * of the target language's script ([AlphabetVerdict.NOT_TARGET]) and the answer is the line itself,
+ * nothing was translated. Such an answer is not a translation, is not cached, and the line stays
+ * for another pass instead of being frozen as "translated" while showing its own words.
+ *
+ * Pure on purpose: the decision is the defect and the decision is tested.
+ */
+internal fun googleAnswerIsTranslation(
+    sourceHtml: String,
+    answerHtml: String,
+    targetLanguage: String,
+): Boolean {
+    val source = HtmlSegments.blockText(sourceHtml)
+    val answer = HtmlSegments.blockText(answerHtml)
+
+    if (answer.isEmpty()) return false
+
+    if (source.isEmpty()) return true
+
+    if (AlphabetRules.verdict(source, targetLanguage) != AlphabetVerdict.NOT_TARGET) return true
+
+    return collapse(source) != collapse(answer)
+}
+
+/** Whitespace and case are not a translation: "GPT 5" and "gpt 5" are the same line. */
+private fun collapse(text: String): String =
+    text.trim().replace(Regex("\\s+"), " ").lowercase()
+
+/**
  * The online engine the owner picked as the main one: no key, no account, no window.
  *
  * A segment is the text of one text node of the article ([HtmlSegments]), so no markup is ever sent:
@@ -331,8 +365,32 @@ class GoogleGtxEngine(
             engine = TAG,
         )
 
+        var cachedSame = 0
+        var cachedUnsupported = 0
+        var untranslated = 0
+
+        // 0.5.40: a cached row is a translation only when it says so. The loop used to take every
+        // row of this engine whatever its status and count it in `translated`: a SAME_LANGUAGE row
+        // (the block's own words) came back as if the endpoint had translated it, the caller saw
+        // "113 translated" over lines that were never translated, and the block was not asked for
+        // again. A settled block now keeps its own words and is simply not counted as a translation.
+        val settled = mutableSetOf<Int>()
+
         segments.segments.forEach { segment ->
-            hashes[segment]?.let(cached::get)?.let { hit -> translations[segment.index] = hit.translatedHTML }
+            val hit = hashes[segment]?.let(cached::get) ?: return@forEach
+
+            when (hit.status) {
+                TranslationSegmentStatus.OK -> translations[segment.index] = hit.translatedHTML
+                TranslationSegmentStatus.SAME_LANGUAGE -> {
+                    cachedSame++
+                    settled += segment.index
+                }
+
+                TranslationSegmentStatus.UNSUPPORTED -> {
+                    cachedUnsupported++
+                    settled += segment.index
+                }
+            }
         }
 
         var error: TranslationError? = null
@@ -346,7 +404,7 @@ class GoogleGtxEngine(
         val pending = mutableListOf<TranslationSegment>()
 
         segments.segments.forEach { segment ->
-            if (translations.containsKey(segment.index)) return@forEach
+            if (translations.containsKey(segment.index) || segment.index in settled) return@forEach
 
             // 0.5.36: a segment is a block and may carry inline markup — the check counts the
             // letters of its words, never the letters of a tag.
@@ -383,6 +441,24 @@ class GoogleGtxEngine(
             batch.forEachIndexed { position, segment ->
                 val text = texts[position]
 
+                // 0.5.40: an answer that is the source itself, for a line whose letters carry none
+                // of the target's script, is not a translation: the endpoint answers the text
+                // unchanged when the two languages of the request are the same (or when it does
+                // not translate at all). Storing it as OK froze the line for good — the list read
+                // the row, found a "translation" equal to the English headline and had nothing to
+                // ask for again. The line keeps its own words, nothing is written and the pass
+                // counts it as untranslated.
+                if (!googleAnswerIsTranslation(segment.html, text, request.targetLanguage)) {
+                    untranslated++
+
+                    CapyLog.warn(
+                        "google_translation",
+                        mapOf("stage" to "untranslated", "source_lang" to source),
+                    )
+
+                    return@forEachIndexed
+                }
+
                 translations[segment.index] = text
 
                 hashes[segment]?.let { hash ->
@@ -412,6 +488,9 @@ class GoogleGtxEngine(
                 "requests" to requests,
                 "target_lang" to request.targetLanguage,
                 "error" to error?.name,
+                "cached_same" to cachedSame,
+                "cached_unsupported" to cachedUnsupported,
+                "untranslated" to untranslated,
             )
         )
 
@@ -424,6 +503,9 @@ class GoogleGtxEngine(
             requests = requests,
             bodyTranslated = translations.keys.count { it != HtmlSegments.TITLE_INDEX },
             bodyTotal = segments.segments.count { it.index != HtmlSegments.TITLE_INDEX },
+            cachedSame = cachedSame,
+            cachedUnsupported = cachedUnsupported,
+            untranslated = untranslated,
         )
     }
 

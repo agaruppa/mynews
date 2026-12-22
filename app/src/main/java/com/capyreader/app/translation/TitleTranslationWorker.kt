@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import com.capyreader.app.ai.AiKeyStorage
 import com.capyreader.app.common.isOnWifi
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.TranslationEngineMode
 import com.capyreader.app.preferences.TranslationEngineOption
 import com.capyreader.app.refresher.TitlePassOutcome
 import com.capyreader.app.refresher.shouldTranslateTitles
@@ -244,6 +245,20 @@ class TitleTranslator(
         // P10: the on-device engine needs a source language to pick a model, so a text no detector
         // could name is left where it is; the chat model is asked anyway (see [onDevice]).
 
+        // 0.5.40: the cache is a cache. Nothing used to prune it: `deleteOlderThan` was never
+        // called from the app, so translation_segments only ever grew. Every pass now drops the
+        // rows older than [CACHE_RETENTION_DAYS] days (starred articles are kept by the query
+        // itself), in batches, before it reads anything.
+        val pruned = records?.let { cache ->
+            runCatching {
+                cache.deleteOlderThan(before = System.currentTimeMillis() - CACHE_RETENTION_DAYS * DAY_MILLIS)
+            }.getOrDefault(0L)
+        } ?: 0L
+
+        if (pruned > 0) {
+            CapyLog.info("title_translation", mapOf("stage" to "cache_pruned", "rows" to pruned))
+        }
+
         val rows = rows(
             target = target,
             engine = engine,
@@ -314,6 +329,8 @@ class TitleTranslator(
             )
         )
 
+        val verified = verify(rows = rows, target = target, pass = pass)
+
         return Report(
             titles = counts.titles,
             summaries = counts.summaries,
@@ -335,8 +352,168 @@ class TitleTranslator(
             pickedEngine = option.id,
             elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L,
             target = target,
+            untranslated = counts.untranslated,
+            mode = appPreferences.translationEngineMode.get().id,
+            samples = samples(rows = rows, target = target, pass = pass),
+            received = counts.received,
+            parsedOk = counts.parsedOk,
+            persistedOk = verified.first,
+            readbackOk = verified.second,
+            uiTranslated = verified.third,
+            config = configLine(pass = pass, target = target),
+            buckets = bucketsLine(counts),
+            rowsFirst = counts.firstArticleID.orEmpty(),
+            cache = cacheLine() + if (pruned > 0) " pruned=" + pruned else "",
         )
     }
+
+    /**
+     * 0.5.40: the settings the pass really ran with, written next to what it did — the raw keys,
+     * the effective engines, the target, the trigger, the language filter and WHY the feed engine
+     * is the one it is. No secrets: no key, no endpoint, no model name.
+     */
+    private fun configLine(pass: Pass, target: String): String {
+        val mode = appPreferences.translationEngineMode.get()
+        val storedFeed = appPreferences.feedEngine.let { if (it.isSet()) it.get().id else "NULL" }
+        val storedArticle = appPreferences.articleEngine.let { if (it.isSet()) it.get().id else "NULL" }
+        val effectiveFeed = appPreferences.storedFeedEngine?.id ?: "NULL"
+        val effectiveArticle = appPreferences.storedArticleEngine?.id ?: "NULL"
+        val reason = when {
+            mode == TranslationEngineMode.SINGLE && appPreferences.storedArticleEngine != null ->
+                "ENGINE_MODE(single)"
+
+            appPreferences.storedFeedEngine != null -> "STORED_FEED_ENGINE"
+            else -> "DEFAULT_ORDER"
+        }
+
+        return "cfg: engine_mode=" + mode.id +
+            " stored_feed_engine=" + storedFeed +
+            " stored_article_engine=" + storedArticle +
+            " effective_feed_engine=" + effectiveFeed +
+            " effective_article_engine=" + effectiveArticle +
+            " target_language=" + target +
+            " trigger=" + appPreferences.translationTrigger.get().id +
+            " language_filter=" + appPreferences.translationLanguages.get().id +
+            " reason=" + reason +
+            " answered=" + pass.engine.engineTag
+    }
+
+    /**
+     * 0.5.40: the translation cache itself — how many rows, of which kind, how big, from when to
+     * when. Nothing purged it until now (the maintenance pass never called the prune), so the
+     * owner's question "is the cache stuffed" is answered here in numbers instead of guessed at.
+     */
+    private suspend fun cacheLine(): String {
+        val cache = records ?: return ""
+
+        val byStatus = cache.countByStatus()
+
+        val oldest = cache.oldestCreatedAt()
+        val newest = cache.newestCreatedAt()
+
+        fun stampText(at: Long): String = if (at > 0) TitlePassReportText.stampText(at) else "-"
+        return "cache: rows=" + cache.countAll() +
+            " ok=" + (byStatus[TranslationSegmentStatus.OK] ?: 0) +
+            " same_language=" + (byStatus[TranslationSegmentStatus.SAME_LANGUAGE] ?: 0) +
+            " unsupported=" + (byStatus[TranslationSegmentStatus.UNSUPPORTED] ?: 0) +
+            " bytes=" + cache.totalBytes() +
+            " oldest=" + stampText(oldest) +
+            " newest=" + stampText(newest)
+    }
+
+    /** 0.5.40: what sat in the two buckets the owner asks about, by kind and with one example. */
+    private fun bucketsLine(counts: Counts): String =
+        "buckets: skipped_by_alphabet=" + counts.skippedByAlphabet +
+            " (titles=" + counts.alphaTitles + " summaries=" + counts.alphaSummaries +
+            " sample=\"" + (counts.alphaSample ?: "-") + "\")" +
+            " cached_same=" + counts.cachedSame +
+            " (titles=" + counts.cachedSameTitles + " summaries=" + counts.cachedSameSummaries +
+            " sample=\"" + (counts.cachedSameSample ?: "-") + "\")" +
+            " rows_first=" + (counts.firstArticleID ?: "-")
+
+    /**
+     * 0.5.40: after the pass, the cache is asked what it really holds for the headlines of the
+     * rows, through the two reads the app has: the pass engine's own rows (status OK) and the read
+     * the list makes ([TranslationRecords.findByHashesAnyEngine]). Three numbers, three stages:
+     * written, readable, drawn.
+     */
+    private suspend fun verify(rows: List<Row>, target: String, pass: Pass): Triple<Int, Int, Int> {
+        val cache = records ?: return Triple(0, 0, 0)
+
+        val titles = rows.mapNotNull { row -> row.title.takeIf { it.isNotBlank() } }.distinct()
+
+        if (titles.isEmpty()) return Triple(0, 0, 0)
+
+        val hashes = titles.map(::fragmentHash)
+
+        val written = cache.findSegments(
+            sourceHashes = hashes,
+            targetLanguage = target,
+            engine = pass.engine.engineTag,
+        ).values.count { it.status == TranslationSegmentStatus.OK }
+
+        val readable = cache.findByHashesAnyEngine(
+            sourceHashes = hashes,
+            targetLanguage = target,
+            preferredEngine = pass.option.id,
+        )
+
+        val drawn = rows.count { row ->
+            row.title.isNotBlank() && readable.containsKey(fragmentHash(row.title))
+        }
+
+        return Triple(written, readable.size, drawn)
+    }
+
+    /**
+     * 0.5.40: the first two headlines of the pass, traced end to end: the line, the hash the cache
+     * keys it by, the row the cache of the pass engine holds (status, engine, the text itself) and
+     * the text the list picks through `findByHashesAnyEngine`. Two lines are enough to tell "the
+     * engine wrote nothing" from "the engine wrote the line itself" from "the list cannot see the
+     * row", and both fit the report the settings screen already shows.
+     */
+    private suspend fun samples(rows: List<Row>, target: String, pass: Pass): List<String> {
+        val cache = records ?: return emptyList()
+
+        return rows.mapNotNull { row -> row.title.takeIf { it.isNotBlank() } }
+            .distinct()
+            .take(SAMPLE_LINES)
+            .mapIndexed { position, title ->
+                val hash = fragmentHash(title)
+
+                val own = cache.findSegments(
+                    sourceHashes = listOf(hash),
+                    targetLanguage = target,
+                    engine = pass.engine.engineTag,
+                )[hash]
+
+                val list = cache.findByHashesAnyEngine(
+                    sourceHashes = listOf(hash),
+                    targetLanguage = target,
+                    preferredEngine = pass.option.id,
+                )[hash]
+
+                "sample " + (position + 1) +
+                    ": title_raw=\"" + short(title) + "\" len=" + title.length +
+                    " hash_write=" + hash.take(8) +
+                    " target_write=" + target +
+                    " engine_at_write=" + pass.engine.engineTag +
+                    " engine_out=" + when {
+                        own == null -> "none"
+                        own.translatedHTML == title -> "unchanged(same=true)"
+                        else -> "\"" + short(own.translatedHTML) + "\"(same=false)"
+                    } +
+                    " db_after=" + (own?.let { it.status.name + ":" + pass.engine.engineTag } ?: "none") +
+                    " found=" + (own != null) +
+                    " list_hash=" + hash.take(8) +
+                    " list_hit=" + (list != null) +
+                    " list_text=" + (list?.let { "\"" + short(it) + "\"" } ?: "none")
+            }
+    }
+
+    /** A line of a sample cut to a length the report can carry on one line. */
+    private fun short(text: String): String =
+        text.replace("\n", " ").take(SAMPLE_CHARS)
 
     /**
      * The rows of the pass: the headline and the excerpt of each article, with the cache status of
@@ -386,6 +563,8 @@ class TitleTranslator(
                 title.takeIf { it.isNotEmpty() },
                 summary.takeIf { it.isNotEmpty() && it != title },
             )
+
+            counts.firstArticleID = counts.firstArticleID ?: articleID
 
             rows += Row(
                 articleID = articleID,
@@ -598,6 +777,11 @@ class TitleTranslator(
             if (!contradicts) {
                 counts.cachedSame++
 
+                // 0.5.40: the bucket is split by kind and keeps one example, so "cached_same=348"
+                // can be read as "348 Russian summaries, e.g. …" instead of a number to guess at.
+                if (line.isTitle) counts.cachedSameTitles++ else counts.cachedSameSummaries++
+                counts.cachedSameSample = counts.cachedSameSample ?: short(line.text)
+
                 return null
             }
 
@@ -645,11 +829,43 @@ class TitleTranslator(
             return null
         }
 
-        if (decision.byAlphabet) counts.skippedByAlphabet++
+        if (decision.byAlphabet) {
+            counts.skippedByAlphabet++
+
+            if (line.isTitle) counts.alphaTitles++ else counts.alphaSummaries++
+            counts.alphaSample = counts.alphaSample ?: short(line.text)
+        }
 
         // Text already in the target language is left alone. Under "translate all articles" the
         // body may still be translated on open.
         if (decision.action == LanguageDecision.Action.SAME_LANGUAGE) {
+            // 0.5.40: the decision is taken on the row's sample — the headline glued to the excerpt.
+            // A Russian excerpt under an English headline names the target for the whole row, and
+            // the headline was settled as SAME_LANGUAGE (written down as such, or taken from the
+            // cache) on every pass: the owner's report showed `stale_same=0` while the headlines
+            // stayed English. The line's own letters win — a line with none of the target's script
+            // is sent, unnamed, and never written down as the target.
+            if (AlphabetRules.verdict(line.text, pass.target) == AlphabetVerdict.NOT_TARGET) {
+                counts.staleSame++
+
+                CapyLog.warn(
+                    "title_translation",
+                    mapOf(
+                        "stage" to "same_language_contradicted",
+                        "engine" to pass.engine.engineTag,
+                        "is_title" to line.isTitle.toString(),
+                    ),
+                )
+
+                return Pending(
+                    row = row,
+                    text = line.text,
+                    isTitle = line.isTitle,
+                    detected = null,
+                    skippedByAlphabet = counts.skippedByAlphabet,
+                )
+            }
+
             counts.sameLanguage++
 
             // P9: written down, so the next pass reads the answer instead of running the detector
@@ -737,6 +953,15 @@ class TitleTranslator(
 
         val failure = result.error
 
+        if (failure == null) counts.received += batch.size
+
+        // 0.5.40: the engine answered, and the answer was the line itself — nothing was translated.
+        // It is a line the pass meant to translate and did not, so the next pass asks again, and
+        // the report says how many such answers there were instead of counting them as titles.
+        if (failure == null && result.untranslated > 0) {
+            counts.untranslated += result.untranslated
+        }
+
         if (failure != null) {
             counts.error = counts.error ?: failure
 
@@ -816,6 +1041,8 @@ class TitleTranslator(
 
             return
         }
+
+        counts.parsedOk += batch.size
 
         if (batch.size > 1) counts.batchedLines += batch.size
 
@@ -1027,6 +1254,23 @@ class TitleTranslator(
         var cachedUnsupported = 0
         var skippedByAlphabet = 0
         var sentUndetected = 0
+
+        /** 0.5.40: lines an engine answered with the line itself — sent, answered, not translated. */
+        var untranslated = 0
+
+        /** 0.5.40: stage counters of the pass — the chain from a request to a line on the screen. */
+        var received = 0
+        var parsedOk = 0
+
+        /** 0.5.40: what the two buckets the owner asks about really hold. */
+        var alphaTitles = 0
+        var alphaSummaries = 0
+        var alphaSample: String? = null
+        var cachedSameTitles = 0
+        var cachedSameSummaries = 0
+        var cachedSameSample: String? = null
+        var firstArticleID: String? = null
+
         var failed = 0
         var error: TranslationError? = null
         var budgetSpent = false
@@ -1060,6 +1304,16 @@ class TitleTranslator(
             cachedUnsupported += other.cachedUnsupported
             skippedByAlphabet += other.skippedByAlphabet
             sentUndetected += other.sentUndetected
+            untranslated += other.untranslated
+            received += other.received
+            parsedOk += other.parsedOk
+            alphaTitles += other.alphaTitles
+            alphaSummaries += other.alphaSummaries
+            alphaSample = alphaSample ?: other.alphaSample
+            cachedSameTitles += other.cachedSameTitles
+            cachedSameSummaries += other.cachedSameSummaries
+            cachedSameSample = cachedSameSample ?: other.cachedSameSample
+            firstArticleID = firstArticleID ?: other.firstArticleID
             failed += other.failed
             examined += other.examined
             batchedLines += other.batchedLines
@@ -1114,6 +1368,30 @@ class TitleTranslator(
         val elapsedMillis: Long = 0,
         /** 0.5.38: the language the pass was translating onto. */
         val target: String = "",
+        /** 0.5.40: lines an engine answered with the line itself — sent, answered, not translated. */
+        val untranslated: Int = 0,
+        /** 0.5.40: the engine mode the pass ran in ("single" / "mixed"). */
+        val mode: String = "",
+        /**
+         * 0.5.40: one or two headlines of the pass traced all the way to what the list draws —
+         * the line, its cache key, the row the cache holds for it and the text the list picks. It
+         * is the shortest answer to "the pass says translated and the list is still English".
+         */
+        val samples: List<String> = emptyList(),
+        /** 0.5.40: stage counters — answers received, answers parsed, rows written/readable/drawn. */
+        val received: Int = 0,
+        val parsedOk: Int = 0,
+        val persistedOk: Int = 0,
+        val readbackOk: Int = 0,
+        val uiTranslated: Int = 0,
+        /** 0.5.40: the raw and effective settings the pass ran with, one line. */
+        val config: String = "",
+        /** 0.5.40: what the alphabet and the cache buckets held, one line. */
+        val buckets: String = "",
+        /** 0.5.40: the first article of the rows the pass walked. */
+        val rowsFirst: String = "",
+        /** 0.5.40: the translation cache itself — rows by kind, size, oldest and newest stamp. */
+        val cache: String = "",
     )
 
     companion object {
@@ -1156,6 +1434,14 @@ class TitleTranslator(
          * [BATCH_MAX_CHARS] characters at a time.
          */
         const val PARALLEL_BATCHES = 4
+
+        /** 0.5.40: headlines traced into the pass report, and how much of one is shown. */
+        const val SAMPLE_LINES = 2
+        const val SAMPLE_CHARS = 48
+
+        /** 0.5.40: how long a translation row is kept before a pass drops it. */
+        const val CACHE_RETENTION_DAYS = 30L
+        const val DAY_MILLIS = 24L * 60L * 60L * 1000L
     }
 }
 
@@ -1193,7 +1479,8 @@ object TitlePassReportText {
 
         val engines = "picked=" + (report.pickedEngine ?: "?") +
             " answered=" + (report.engineTag ?: "?") +
-            " target=" + (report.target ?: "?")
+            " target=" + (report.target ?: "?") +
+            " mode=" + report.mode.ifBlank { "?" }
 
         val lines = "rows=" + report.rows +
             " examined=" + report.examined +
@@ -1213,9 +1500,25 @@ object TitlePassReportText {
             " error=" + (report.error?.name ?: "none") +
             " remaining=" + report.remaining +
             " stopped=" + (if (report.stoppedEarly) "deadline" else "no") +
+            " untranslated=" + report.untranslated +
             " elapsed_ms=" + report.elapsedMillis
 
-        return listOf(first, engines, lines, cache, net).joinToString(separator = "\n")
+        val stages = "stages: sent=" + report.sent +
+            " received=" + report.received +
+            " parsed_ok=" + report.parsedOk +
+            " unchanged=" + report.untranslated +
+            " persisted_ok=" + report.persistedOk +
+            " readback_ok=" + report.readbackOk +
+            " ui_translated=" + report.uiTranslated
+
+        val tail = listOfNotNull(
+            report.config.takeIf { it.isNotBlank() },
+            report.buckets.takeIf { it.isNotBlank() },
+            report.cache.takeIf { it.isNotBlank() },
+        ) + report.samples
+
+        return (listOf(first, engines, lines, cache, net, stages) + tail)
+            .joinToString(separator = "\n")
     }
 }
 

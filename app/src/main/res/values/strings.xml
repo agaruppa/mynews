@@ -579,6 +579,10 @@
     <string name="ai_settings_engine_google">Google (no key)</string>
     <string name="ai_settings_engine_llm">Neural network (your model)</string>
     <string name="ai_settings_engine_mlkit">ML Kit (on the device)</string>
+    <string name="ai_settings_feed_engine_used">Headline pass engine: %1$s</string>
+    <string name="ai_settings_engine_split_warning">The mode says "one engine for everything", but the headline pass uses another one. Pick the engine again.</string>
+    <string name="ai_settings_translation_cache_title">Translation cache</string>
+    <string name="ai_settings_translation_cache_empty">Not read yet</string>
     <string name="ai_settings_engine_mlkit_hint">Translates on the phone. The language model is downloaded once; links and italics inside a paragraph are lost.</string>
     <string name="ai_settings_engine_manual">Manually — Google Translate</string>
     <string name="ai_settings_when_title">When to translate</string>
