@@ -19,7 +19,6 @@ import com.capyreader.app.translation.OkHttpGoogleTransport
 import com.capyreader.app.translation.PreferencesTranslationBudget
 import com.capyreader.app.translation.TranslationCoordinator
 import com.capyreader.app.translation.TranslateIntentFallback
-import com.capyreader.app.translation.MlKitTranslationEngine
 import com.capyreader.app.translation.TranslationEngines
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.refresher.RefreshScheduler
@@ -114,14 +113,6 @@ internal val common = module {
             hasKey = { get<AiKeyStore>().hasKey },
         )
     }
-    // Personal build only: the second engine. Both are named explicitly, so nothing has to
-    // resolve an ambiguous `TranslationEngine` and a build without ML Kit keeps one engine.
-    single {
-        MlKitTranslationEngine(
-            database = get<Account>().database,
-            languageDetector = get(),
-        )
-    }
     // The owner's main online engine. No key to read, no model to download: the endpoint takes
     // the text and the browser user agent and nothing else.
     single {
@@ -131,12 +122,14 @@ internal val common = module {
             budget = get(),
         )
     }
+    // 0.5.45: the on-device engine is gone with ML Kit. Two online engines are bound, both named
+    // explicitly, so nothing has to resolve an ambiguous `TranslationEngine`; the picker offers
+    // only the engines bound here.
     single {
         TranslationEngines(
             engines = listOf(
                 get<GoogleGtxEngine>(),
                 get<TranslationEngine>(),
-                get<MlKitTranslationEngine>(),
             ),
         )
     }

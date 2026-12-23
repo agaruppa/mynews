@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.45] - 2026-12-23
+
+### Changed
+
+- Translation on the device is gone from the app entirely. The build no longer carries Google ML
+  Kit: `com.google.mlkit:translate`, its companion `kotlinx-coroutines-play-services` (which came
+  in only for the ML Kit task API) and the `MlKitTranslationEngine` behind them are removed, along
+  with the dependency-injection bindings, the engine's tests and the "on the device" entry of the
+  engine picker. Translation now runs on the two online engines only — the public Google endpoint
+  that needs no key and no account, and a chat model with the owner's own key — and a translation
+  saved earlier under the on-device engine is read as the online Google engine, never as "translate
+  with nothing". The free release APK drops from 31.3 MB to 14.9 MB and no longer contains
+  `libtranslate_jni.so`, `translate.properties` or any `play-services`/`firebase` class.
+
 ## [0.5.44] - 2026-12-23
 
 ### Fixed

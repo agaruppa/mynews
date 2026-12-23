@@ -27,8 +27,8 @@ android {
         applicationId = "com.agaruppa.mynews"
         minSdk = 30
         targetSdk = 36
-        versionCode = 52
-        versionName = "0.5.44"
+        versionCode = 53
+        versionName = "0.5.45"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -172,9 +172,6 @@ dependencies {
     implementation(libs.sqldelight.androidx.paging.extensions)
     implementation(libs.zoomable)
     implementation(libs.zoomable.image.coil)
-    // Personal build only: on-device translation. Not in freeRelease (GPL/F-Droid).
-    implementation(libs.mlkit.translate)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(platform(libs.androidx.compose.bom))
     implementation(project(":capy"))
     implementation(project(":feedfinder"))
