@@ -93,7 +93,15 @@ class ReadLaterQuotaTest {
             publishedAtMillis = old,
             url = urlOf("article-old"),
         )
-        records.startRefreshPass(
+        // The pass an hour ago brought a fresh article, so its mark is a mark: since 0.5.43 a pass
+        // that brings nothing writes none, and since 0.5.44 a mark that no article backs is read as
+        // no mark at all.
+        addArticle(
+            id = "article-fresh",
+            feedID = CHANNEL_FEED_ID,
+            publishedAtMillis = now - MINUTE_MILLIS,
+        )
+        records.commitRefreshPass(
             feedIDs = listOf(CHANNEL_FEED_ID, READ_LATER_FEED_ID),
             startedAtMillis = now - HOUR_MILLIS,
         )

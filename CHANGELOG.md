@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.44] - 2026-12-23
+
+### Fixed
+
+- Unread articles are visible right after the upgrade from 0.5.42, without waiting for a refresh that
+  brings something new. Version 0.5.42 wrote a pass mark for a pass that found nothing, and that row
+  stayed in the database when 0.5.43 stopped writing such marks — the journal read the mark as a
+  real boundary, found no article arrived after it and showed an empty issue while the sidebar still
+  counted the unread rows. A mark that no article backs is now not a mark: a channel counts as marked
+  only when it has at least one article that arrived at or after the mark
+  (`articles_feed_id_fetched_at_index` makes the check an index seek). Such a channel is read exactly
+  like a channel with no mark at all — its whole history in the issue, capped by the per-feed limit
+  of three. The same guard sits in `journalCurrentBatch`, in `refresh_passes.marks` (the archive's
+  boundary) and in every list and badge query, so the list, the badge, the issue and the archive never
+  disagree about which channels have a mark. A pass that does bring articles — the normal case — is
+  unchanged: the mark is honoured, the per-feed limit holds, a pass that brings nothing leaves the
+  issue as it was.
+
 ## [0.5.43] - 2026-12-23
 
 ### Fixed

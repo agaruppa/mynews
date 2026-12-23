@@ -162,6 +162,12 @@ class ArticleRecords(
      * `refresh_passes.feed_id IS NULL`, so no channel is cut out of the issue for the lack of a
      * mark. The per-feed limit still caps how much of it the issue shows.
      *
+     * 0.5.44: a mark that no article backs is not a mark. Version 0.5.42 wrote a pass stamp for a
+     * pass that brought nothing and those rows survived the upgrade, so the query itself ignores a
+     * mark of a channel that has no article arrived at or after it — such a channel is read exactly
+     * as one with no mark, and the owner who upgrades sees his unread articles at once instead of
+     * an empty issue. The same guard sits in every list query and in `refreshPassMarks`.
+     *
      * The boundary is each feed's own pass mark, not one moment for the whole database and not the
      * newest arrival stamp in the table: a pass over one channel must not push the other channels
      * out of the issue.
@@ -179,6 +185,9 @@ class ArticleRecords(
      * archive is cut by the same boundary as the journal issue, and it needs the marks themselves to
      * tell a channel that was refreshed from one that never was: an article of a channel with no
      * mark is the current issue, not archive, so a fresh install does not open on an empty list.
+     *
+     * 0.5.44: a mark that no article backs is not a mark here either, so the stamp 0.5.42 left
+     * behind for an empty pass does not send that channel's whole history to the archive.
      */
     fun refreshPassMarks(): Map<String, Long> {
         return database.refresh_passesQueries

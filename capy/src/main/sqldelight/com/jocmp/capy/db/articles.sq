@@ -44,7 +44,12 @@ WHERE (article_statuses.read = :read OR :read IS NULL)
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (article_statuses.starred = :starred OR :starred IS NULL)
@@ -69,7 +74,12 @@ WHERE (article_statuses.read = :read OR :read IS NULL)
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (article_statuses.starred = :starred OR :starred IS NULL)
@@ -403,13 +413,27 @@ WHERE articles.feed_id = :feedID
 -- `refresh_passes.feed_id IS NULL`, so no channel is ever cut out of the issue for the lack of a
 -- mark. The per-feed limit of the issue still applies to it, so it cannot flood the list.
 --
+-- 0.5.44: a mark that no article backs is not a mark. Version 0.5.42 wrote a pass stamp for a pass
+-- that brought nothing, and that row stayed in the table when 0.5.43 stopped writing such marks, so
+-- an owner who upgraded kept an empty journal while the sidebar still counted unread rows. The same
+-- rule therefore holds here on the read side: the mark of a channel is honoured only when that
+-- channel has at least one article arrived at or after it (`articles_feed_id_fetched_at_index` makes
+-- the check an index seek). A channel whose mark has nothing behind it is read exactly as a channel
+-- with no mark — its whole history, capped by the per-feed limit. The same guard sits in every list
+-- query and in `refresh_passes.marks`, so the list, the badge, the issue and the archive never
+-- disagree about which channels have a mark.
+--
 -- The extras are not deleted: they stay in the channel and in the feed's own list. Nothing is
 -- compared to a date, so a feed that publishes late still brings its own batch.
 journalCurrentBatch:
 SELECT articles.id, articles.fetched_at
 FROM articles
 LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
-WHERE articles.fetched_at >= COALESCE(refresh_passes.started_at, 0);
+WHERE refresh_passes.feed_id IS NULL
+   OR articles.fetched_at >= refresh_passes.started_at
+   OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                  WHERE arrived.feed_id = articles.feed_id
+                    AND arrived.fetched_at >= refresh_passes.started_at);
 
 -- The channels a refresh pass brought articles to: every feed with at least one article that
 -- arrived at or after the moment the pass began. Read once at the end of a pass, so the pass mark

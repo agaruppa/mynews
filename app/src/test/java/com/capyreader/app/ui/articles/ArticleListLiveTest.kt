@@ -207,7 +207,15 @@ class ArticleListLiveTest {
     fun theArchiveFillsUpEvenWhenTheRefreshRunsEveryFewMinutes() {
         val now = System.currentTimeMillis()
 
-        records.startRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - FIVE_MINUTES_MILLIS)
+        // The pass of five minutes ago brought an article, so its mark is a mark: since 0.5.43 a
+        // pass that brings nothing writes none, and since 0.5.44 a mark that no article backs is
+        // read as no mark at all.
+        addArticle(
+            id = "article-fresh",
+            publishedAtMillis = now - 60_000L,
+            fetchedAtMillis = now - 60_000L,
+        )
+        records.commitRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - FIVE_MINUTES_MILLIS)
         addArticle(
             id = "article-young",
             publishedAtMillis = now - 2 * HOUR_MILLIS,
@@ -219,7 +227,11 @@ class ArticleListLiveTest {
             fetchedAtMillis = now - 25 * HOUR_MILLIS,
         )
 
-        assertEquals("the article of two hours keeps its place", listOf("article-young"), list())
+        assertEquals(
+            "the article of two hours keeps its place beside the one the pass brought",
+            listOf("article-fresh", "article-young"),
+            list(),
+        )
         assertEquals(
             "the article of yesterday reaches the archive under a pass of five minutes",
             listOf("article-old"),
@@ -316,6 +328,43 @@ class ArticleListLiveTest {
             listOf("article-1", "article-2", "article-3"),
             journal(perFeedLimit = 3),
         )
+    }
+
+    /**
+     * The residue 0.5.44 clears, end to end and through the real queries: 0.5.42 wrote a pass mark
+     * for a refresh that found nothing, and that row survived the upgrade to 0.5.43. A mark that no
+     * article backs is not a mark, so the owner who upgrades sees his unread articles at once: the
+     * channel's history stays in the list and in the badge (here three days after it arrived, past
+     * the day of grace the list otherwise leans on), the journal shows its issue under the per-feed
+     * limit, and nothing is pushed into the archive.
+     */
+    @Test
+    fun aMarkLeftByAnEmptyPassOfThePreviousVersionIsNotAMark() {
+        val now = System.currentTimeMillis()
+
+        (1..5).forEach { index ->
+            addArticle(
+                id = "article-$index",
+                publishedAtMillis = now - index * 10 * 60_000L,
+                fetchedAtMillis = now - 3 * DAY_MILLIS,
+            )
+        }
+
+        // The raw write 0.5.42 made at the start of a pass that came back with nothing.
+        records.startRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - FIVE_MINUTES_MILLIS)
+
+        assertEquals(
+            "a mark nothing backs does not hide the channel's articles from the list",
+            5,
+            list().size,
+        )
+        assertEquals(5L, badge())
+        assertEquals(
+            "the issue is the whole channel, capped by the per-feed limit",
+            listOf("article-1", "article-2", "article-3"),
+            journal(perFeedLimit = 3),
+        )
+        assertTrue("a mark nothing backs does not send the history to the archive", archive().isEmpty())
     }
 
     /**
@@ -471,5 +520,8 @@ class ArticleListLiveTest {
 
         /** A pass that has just run: five minutes ago, the frequent refresh the owner's rule must survive. */
         const val FIVE_MINUTES_MILLIS: Long = 300_000L
+
+        /** A day in epoch millis — the day of grace the list gives an article it displaced. */
+        const val DAY_MILLIS: Long = 24 * HOUR_MILLIS
     }
 }

@@ -27,8 +27,8 @@ android {
         applicationId = "com.agaruppa.mynews"
         minSdk = 30
         targetSdk = 36
-        versionCode = 51
-        versionName = "0.5.43"
+        versionCode = 52
+        versionName = "0.5.44"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

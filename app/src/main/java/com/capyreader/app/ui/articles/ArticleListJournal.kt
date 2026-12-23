@@ -351,7 +351,9 @@ private fun loadJournalIssue(
     // Only a real limit needs the arrival boundary; at zero the query is not even run. The
     // boundary is the start of the last pass that brought articles to each channel, so a pass that
     // found no news leaves the batch — and the issue — exactly as it was, and a channel that never
-    // brought anything contributes its whole history, capped by the limit.
+    // brought anything contributes its whole history, capped by the limit. 0.5.44: a mark that no
+    // article backs counts as no mark, so a stamp 0.5.42 left behind for an empty pass no longer
+    // empties the issue either — the query settles that for every channel at once.
     val currentBatch = if (perFeedLimit > 0) records.journalCurrentBatch() else emptyMap()
 
     return journalIssue(

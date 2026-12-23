@@ -38,7 +38,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -81,7 +86,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -108,7 +118,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -128,7 +143,12 @@ JOIN article_statuses ON articles.id = article_statuses.article_id
 LEFT JOIN articles AS after_articles ON after_articles.id = :afterArticleID
 LEFT JOIN articles AS before_articles ON before_articles.id = :beforeArticleID
 WHERE article_statuses.read = 0
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 -- 0.5.41: the priorities are the caller's. The Articles filter keeps main/important (the list
@@ -183,7 +203,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -214,7 +239,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -245,7 +275,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))
@@ -276,7 +311,12 @@ WHERE (:read IS NULL
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
-AND (refresh_passes.feed_id IS NULL OR articles.fetched_at >= refresh_passes.started_at OR :wholeHistory
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (feeds.priority IS NULL OR feeds.priority IN ('main', 'important'))

@@ -31,6 +31,14 @@ WHERE feed_id = :feedID;
 -- the marks themselves, not only the articles that made it into the current batch: a channel that
 -- was never refreshed in this database has no row here, and its articles are taken as current rather
 -- than as archive.
+--
+-- 0.5.44: a mark that no article backs is not a mark, so it is not returned here either. Version
+-- 0.5.42 wrote a pass stamp for a pass that brought nothing; such a row must not send the channel's
+-- whole history to the archive, so only the marks a channel can back with an article arrived at or
+-- after them are read (the same guard the list queries and `journalCurrentBatch` carry).
 marks:
-SELECT feed_id, started_at
-FROM refresh_passes;
+SELECT refresh_passes.feed_id, refresh_passes.started_at
+FROM refresh_passes
+WHERE EXISTS (SELECT 1 FROM articles AS arrived
+              WHERE arrived.feed_id = refresh_passes.feed_id
+                AND arrived.fetched_at >= refresh_passes.started_at);

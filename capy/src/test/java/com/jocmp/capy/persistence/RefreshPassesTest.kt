@@ -120,6 +120,34 @@ class RefreshPassesTest {
     }
 
     /**
+     * The residue 0.5.44 clears: version 0.5.42 wrote a pass mark for a refresh that brought
+     * nothing, and that row survived the upgrade to 0.5.43, which stopped writing such marks. A mark
+     * that no article backs is not a mark — the channel is in the issue in full and the archive is
+     * not given its history. The row is still in the table; it is the read side that ignores it.
+     */
+    @Test
+    fun aMarkThatNoArticleBacksIsNotAMark() {
+        val feed = feedFixture.create(feedURL = "https://example.com/stale")
+
+        val older = articleFixture.create(feed = feed, fetchedAt = 1_001L)
+        val newer = articleFixture.create(feed = feed, fetchedAt = 1_002L)
+
+        // The raw write 0.5.42 made at the start of a pass that came back with nothing: a stamp past
+        // every arrival in the channel.
+        articleRecords.startRefreshPass(feedIDs = listOf(feed.id), startedAtMillis = 9_000L)
+
+        assertEquals(
+            setOf(older.id, newer.id),
+            articleRecords.journalCurrentBatch().keys,
+            "a mark nothing backs is read as no mark: the channel is in the issue in full",
+        )
+        assertTrue(
+            articleRecords.refreshPassMarks().isEmpty(),
+            "the archive is not told about a mark nothing backs, so the history stays in the list",
+        )
+    }
+
+    /**
      * A channel that never brought anything — never refreshed in this database, or only ever
      * refreshed with an empty result — is the current issue in full, the same rule the list queries
      * follow for a channel with no mark. The per-feed limit of the issue still caps how much of it
