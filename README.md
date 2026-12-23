@@ -42,6 +42,10 @@ Requirements: JDK 21, Android SDK with `compileSdk 37` and build-tools 37.
 
 The `free` flavour is the one used for the released APK: no Firebase, no Crashlytics, no analytics. Signing is configured through `secrets.properties` (not tracked), with `store_password`, `key_alias` and `key_password`, pointing at a keystore of your own.
 
+## Releases
+
+Releases are cut by CI. Push a tag (any tag except `*-nightly`) and the `Create Release` GitHub Actions workflow builds the signed `free` release APK (fastlane `github_release` → `./gradlew clean assembleFreeRelease`) and publishes a GitHub release for that tag; if a release for the tag already exists, the workflow skips the build. Signing and Firebase config come from repository secrets: `ENCODED_RELEASE_KEYSTORE` (base64 of the release keystore), `PROP_KEY_ALIAS`, `PROP_KEY_PASSWORD`, `PROP_STORE_PASSWORD` and `ENCODED_GOOGLE_SERVICES` (base64 `google-services.json` — the `free` flavour ships no Firebase, but the make target writes the file before the build). The workflow uploads the APK as `app-free-release.apk`; releases up to 0.5.45 carry the same artifact renamed to `mynews-<version>.apk`.
+
 ## Changes and source
 
 The modifications are published in this repository, as required by the GPL. Changes made in 2026 are tracked in the commit history of the `main` branch, starting from the upstream tag `2026.11.1217`.
