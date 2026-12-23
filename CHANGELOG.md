@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.47] - 2026-12-23
+
+### Changed
+
+- The interface has a face of its own: Inter, the font the reader already ships, is now the font
+  of the whole app. The type scale is the full Material 3 one (display, headline, title, body,
+  label) laid on Inter; sizes and line heights are unchanged, the letter spacing is tightened to
+  Inter's own metrics, and the reader and the app now share one file in the APK.
+
+- Corners are a little softer: the Material 3 shape scale steps up to 6 / 10 / 14 / 20 / 28 dp
+  from the stock 4 / 8 / 12 / 16 / 28. Nothing about the layout or the colours of the theme moved.
+
+- Removed: eleven unused colour palettes (Nord, Catppuccin, Tako, Yotsuba, GreenApple, TidalWave,
+  Strawberry, Lavender, MidnightDusk, TealTurqoise, DynamicPureBlack) and the leftover template
+  `colors.xml` — none of them was reachable from the app.
+
 ## [0.5.46] - 2026-12-23
 
 ### Fixed
