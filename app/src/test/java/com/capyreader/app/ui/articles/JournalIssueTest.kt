@@ -242,11 +242,16 @@ class JournalIssueTest {
     }
 
     /**
-     * A refresh that brought nothing: the boundary is the moment the last pass began, so no article
-     * is current and the issue comes out empty — the previous batch is not kept as the current one.
+     * The boundary itself is not decided here: `journalIssue` is a pure function of the batch the
+     * query returned, so an empty batch means "no channel has anything current" and the issue is
+     * empty. That is exactly why the batch must never be emptied by a refresh that brought nothing —
+     * the boundary is the start of the last pass that BROUGHT articles to the channel
+     * (`ArticleRecords.commitRefreshPass`, `journalCurrentBatch`), and the proof that an empty pass
+     * no longer empties the issue lives next to the query: `RefreshPassesTest` in the capy module and
+     * the live test in `ArticleListLiveTest`.
      */
     @Test
-    fun `a refresh that brought nothing leaves the issue empty`() {
+    fun `an empty batch means no channel has anything current`() {
         val articles = (1..5).map { index ->
             article(
                 id = "a$index",
@@ -264,6 +269,100 @@ class JournalIssueTest {
 
         assertTrue(issue.isEmpty())
         assertEquals(0L, journalUnreadCount(issue))
+    }
+
+    /**
+     * The same thing the other way round: an empty pass does not move the boundary, so the batch
+     * the last productive pass left is still the batch, and the issue is exactly what it was — the
+     * owner keeps seeing his unread articles.
+     */
+    @Test
+    fun `a pass that brings nothing keeps the batch of the last productive pass`() {
+        val articles = (1..5).map { index ->
+            article(
+                id = "a$index",
+                feedID = "A",
+                published = "2026-11-0${index}T09:00:00Z",
+                updated = "2026-11-20T12:00:00Z",
+            )
+        }
+        val lastProductivePass = batch(articles[3], articles[4])
+
+        val beforeTheEmptyPass = journalIssue(
+            articles = articles,
+            perFeedLimit = 3,
+            currentBatch = lastProductivePass,
+        )
+        val afterTheEmptyPass = journalIssue(
+            articles = articles,
+            perFeedLimit = 3,
+            currentBatch = lastProductivePass,
+        )
+
+        assertEquals(listOf("a5", "a4"), beforeTheEmptyPass.map { it.article.id })
+        assertEquals(beforeTheEmptyPass, afterTheEmptyPass)
+    }
+
+    /**
+     * The batch and the limit are counted per channel: channel A's last productive pass brought two
+     * articles, so its part of the issue is those two; channel B's last productive pass brought four,
+     * so the limit takes the three newest of them. One channel's pass never touches another channel's
+     * batch — the case a refresh over all channels used to break (an empty pass moved one global
+     * mark and emptied everything at once).
+     */
+    @Test
+    fun `one channel's pass never touches another channel's batch`() {
+        val freshA = (1..4).map { index ->
+            article(
+                id = "a$index",
+                feedID = "A",
+                published = "2026-11-1${index}T09:00:00Z",
+                updated = "2026-11-22T12:00:00Z",
+            )
+        }
+        val staleB = (1..4).map { index ->
+            article(
+                id = "b$index",
+                feedID = "B",
+                published = "2026-11-0${index}T09:00:00Z",
+                updated = "2026-11-20T12:00:00Z",
+            )
+        }
+
+        val issue = journalIssue(
+            articles = freshA + staleB,
+            perFeedLimit = 3,
+            currentBatch = batch(freshA[2], freshA[3], *staleB.toTypedArray()),
+        )
+
+        assertEquals(listOf("a4", "a3"), issue.filter { it.article.feedID == "A" }.map { it.article.id })
+        assertEquals(
+            listOf("b4", "b3", "b2"),
+            issue.filter { it.article.feedID == "B" }.map { it.article.id },
+        )
+        assertEquals(listOf("a4", "a3", "b4", "b3", "b2"), issue.map { it.article.id })
+    }
+
+    /** A productive pass is cut by the limit exactly as before: nothing about the normal case moved. */
+    @Test
+    fun `a pass that brings articles is cut by the limit`() {
+        val articles = (1..5).map { index ->
+            article(
+                id = "a$index",
+                feedID = "A",
+                published = "2026-11-0${index}T09:00:00Z",
+                updated = "2026-11-22T12:00:00Z",
+            )
+        }
+
+        val issue = journalIssue(
+            articles = articles,
+            perFeedLimit = 3,
+            currentBatch = batch(*articles.toTypedArray()),
+        )
+
+        assertEquals(listOf("a5", "a4", "a3"), issue.map { it.article.id })
+        assertEquals(3, issue.size)
     }
 
     /**

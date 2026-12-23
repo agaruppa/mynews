@@ -191,14 +191,18 @@ internal class LocalAccountDelegate(
     }
 
     private suspend fun refreshFeeds(feeds: List<Feed>, cutoffDate: ZonedDateTime?) {
-        markPass(feeds)
+        // The moment this pass began, taken once for every channel it covers and before the first
+        // fetch: every article the pass brings arrives at or after it. The mark itself is committed
+        // per channel only when the pass really brought that channel something (see
+        // `commitRefreshPass`), so a pass that finds no news leaves the issue where it was.
+        val passStartedAt = nowUTC().toInstant().toEpochMilli()
 
         val gate = Semaphore(MAX_CONCURRENT_FETCHES)
         coroutineScope {
             feeds.forEach { feed ->
                 launch {
                     gate.withPermit {
-                        refreshFeed(feed, cutoffDate = cutoffDate)
+                        refreshFeed(feed, cutoffDate = cutoffDate, passStartedAt = passStartedAt)
                     }
                 }
             }
@@ -226,24 +230,31 @@ internal class LocalAccountDelegate(
     ) {
         val feed = feedRecords.find(id = filter.feedID) ?: return
 
-        markPass(listOf(feed))
-
-        refreshFeed(feed, cutoffDate = cutoffDate)
-    }
-
-    /**
-     * The pass mark of the channels this pass covers: taken once and written to each of them, before
-     * the first fetch starts, so every article the pass brings arrives at or after its channel's
-     * mark, and a channel the pass covers but brings nothing of still gets an empty issue.
-     */
-    private fun markPass(feeds: List<Feed>) {
-        articleRecords.startRefreshPass(
-            feedIDs = feeds.map { it.id },
-            startedAtMillis = nowUTC().toInstant().toEpochMilli(),
+        refreshFeed(
+            feed = feed,
+            cutoffDate = cutoffDate,
+            passStartedAt = nowUTC().toInstant().toEpochMilli(),
         )
     }
 
-    private suspend fun refreshFeed(feed: Feed, cutoffDate: ZonedDateTime?) {
+    /**
+     * The pass mark of a channel: the moment the pass that covered it began, written only when the
+     * pass really brought that channel at least one new article. A pass that came back with nothing
+     * leaves the mark of the last pass that did bring something, so the issue the owner is reading
+     * does not turn empty.
+     */
+    private fun markPass(feedIDs: List<String>, passStartedAt: Long) {
+        articleRecords.commitRefreshPass(
+            feedIDs = feedIDs,
+            startedAtMillis = passStartedAt,
+        )
+    }
+
+    private suspend fun refreshFeed(
+        feed: Feed,
+        cutoffDate: ZonedDateTime?,
+        passStartedAt: Long,
+    ) {
         try {
             val conditionalGet = feedRecords.findConditionalGet(feed.id)
 
@@ -275,6 +286,11 @@ internal class LocalAccountDelegate(
             }
 
             saveArticles(channel.items, cutoffDate = cutoffDate, feed = feed)
+
+            // The pass mark of this channel, committed only when the pass really brought it at
+            // least one new article: a fetch that returned the same items (their arrival stamp is
+            // kept) or only items the filters dropped leaves the mark of the last productive pass.
+            markPass(feedIDs = listOf(feed.id), passStartedAt = passStartedAt)
 
             feedRecords.updateConditionalGet(
                 feedID = feed.id,

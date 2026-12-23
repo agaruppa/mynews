@@ -256,6 +256,116 @@ class ArticleListLiveTest {
         assertTrue("a saved page is never archived", archive().isEmpty())
     }
 
+    /**
+     * The defect 0.5.43 fixes, end to end and through the real query: a refresh that brought nothing
+     * used to move the pass mark past every arrival stamp, so the journal showed an empty issue while
+     * the sidebar still counted hundreds of unread rows. The boundary is the start of the last pass
+     * that BROUGHT articles to the channel, so a pass with no news leaves the issue exactly as it
+     * was and the owner keeps seeing his unread articles.
+     */
+    @Test
+    fun aPassThatBringsNothingLeavesTheJournalIssueAsItWas() {
+        val now = System.currentTimeMillis()
+
+        addArticle(
+            id = "article-first",
+            publishedAtMillis = now - 2 * HOUR_MILLIS,
+            fetchedAtMillis = now - HOUR_MILLIS,
+        )
+        addArticle(
+            id = "article-second",
+            publishedAtMillis = now - 90 * 60_000L,
+            fetchedAtMillis = now - HOUR_MILLIS,
+        )
+
+        // The pass that brought these two began an hour ago.
+        records.commitRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - HOUR_MILLIS)
+
+        val issue = journal(perFeedLimit = 3)
+        assertEquals(listOf("article-second", "article-first"), issue)
+
+        // The next pass over the same channel comes back with nothing at all.
+        records.commitRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - FIVE_MINUTES_MILLIS)
+
+        assertEquals(
+            "the mark stays at the start of the last pass that brought articles",
+            now - HOUR_MILLIS,
+            records.refreshPassMarks()[feedID],
+        )
+        assertEquals("an empty pass does not empty the issue", issue, journal(perFeedLimit = 3))
+        assertEquals(listOf("article-second", "article-first"), list())
+    }
+
+    /** A pass that does bring articles is cut by the limit exactly as before. */
+    @Test
+    fun aPassThatBringsArticlesIsCutByTheLimit() {
+        val now = System.currentTimeMillis()
+
+        (1..5).forEach { index ->
+            addArticle(
+                id = "article-$index",
+                publishedAtMillis = now - index * 10 * 60_000L,
+                fetchedAtMillis = now - FIVE_MINUTES_MILLIS,
+            )
+        }
+
+        records.commitRefreshPass(feedIDs = listOf(feedID), startedAtMillis = now - HOUR_MILLIS)
+
+        assertEquals(5, list().size)
+        assertEquals(
+            listOf("article-1", "article-2", "article-3"),
+            journal(perFeedLimit = 3),
+        )
+    }
+
+    /**
+     * A pass over one channel never touches another channel: the empty pass over the quiet channel
+     * leaves its batch where it was, and the busy channel's batch stays its own.
+     */
+    @Test
+    fun anEmptyPassOverOneChannelLeavesAnotherChannelsIssueAlone() {
+        val now = System.currentTimeMillis()
+
+        database.feedsQueries.upsert(
+            id = "feed-2",
+            subscription_id = "subscription-2",
+            title = "Quiet Channel",
+            feed_url = "https://example.com/quiet.xml",
+            site_url = "https://example.com",
+            favicon_url = null,
+            priority = null,
+            itunes_image_url = null,
+            read_later = false,
+        )
+
+        addArticle(
+            id = "quiet-article",
+            publishedAtMillis = now - 90 * 60_000L,
+            fetchedAtMillis = now - HOUR_MILLIS,
+            feedID = "feed-2",
+        )
+        addArticle(
+            id = "busy-article",
+            publishedAtMillis = now - 2 * HOUR_MILLIS,
+            fetchedAtMillis = now - HOUR_MILLIS,
+        )
+
+        // One pass over both channels brought these two articles.
+        records.commitRefreshPass(
+            feedIDs = listOf(feedID, "feed-2"),
+            startedAtMillis = now - HOUR_MILLIS,
+        )
+
+        // The next pass covers the quiet channel only and brings nothing.
+        records.commitRefreshPass(feedIDs = listOf("feed-2"), startedAtMillis = now - FIVE_MINUTES_MILLIS)
+
+        assertEquals(setOf("quiet-article", "busy-article"), records.journalCurrentBatch().keys)
+        assertEquals(
+            listOf("quiet-article", "busy-article"),
+            journal(perFeedLimit = 3),
+        )
+    }
+
     /** The list under the given status, as the screen's pager reads it. */
     private fun list(status: ArticleStatus = ArticleStatus.ALL): List<String> =
         records.byStatus.all(

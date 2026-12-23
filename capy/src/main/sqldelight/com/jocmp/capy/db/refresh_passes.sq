@@ -1,10 +1,14 @@
--- One row per channel: the moment that channel's last refresh pass began. The journal issue is cut
--- per channel by it — an article belongs to the issue of its own feed when it arrived at or after
--- that feed's mark. The arrival stamp itself stays on the article (`articles.fetched_at`); this row
--- is a different fact (when the pass over that channel started), so it lives in its own table. A
--- pass over one channel therefore leaves the other channels' marks — and their issues — untouched,
--- while a pass that brings nothing still moves the mark of the channel it covered and empties that
--- channel's part of the issue.
+-- One row per channel: the moment the last refresh pass over that channel that BROUGHT ARTICLES
+-- began. The journal issue is cut per channel by it — an article belongs to the issue of its own
+-- feed when it arrived at or after that feed's mark. The arrival stamp itself stays on the article
+-- (`articles.fetched_at`); this row is a different fact (when the pass over that channel started),
+-- so it lives in its own table.
+--
+-- A pass that comes back with nothing does not write a mark at all (see
+-- `ArticleRecords.commitRefreshPass`): the boundary is the last pass that brought something, so the
+-- issue the owner is reading never turns empty because a refresh found no news, and the archive
+-- never swallows the list for the same reason. A pass over one channel therefore leaves the other
+-- channels' marks — and their issues — untouched.
 --
 -- The table itself is created by `32_CreateRefreshPasses.sqm`: the schema is derived from the
 -- migrations here, so a `CREATE TABLE` in this file would be a second, conflicting definition.

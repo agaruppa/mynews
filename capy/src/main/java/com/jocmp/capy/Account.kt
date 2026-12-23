@@ -286,11 +286,12 @@ data class Account(
 
             val cutoffDate = preferences.autoDelete.get().cutoffDate()
 
-            // The pass mark is written per channel by the delegate, before that channel's first
-            // article is saved (see `ArticleRecords.startRefreshPass`): the journal issue and the
-            // archive are cut by the start of that feed's own last pass, so a pass over one channel
-            // leaves the other channels' issues alone. It cannot live here: this method does not
-            // know which channels the delegate will cover.
+            // The pass mark is written per channel by the delegate, and only for the channels the
+            // pass really brought articles to (see `ArticleRecords.commitRefreshPass`): the journal
+            // issue and the archive are cut by the start of that feed's own last productive pass, so
+            // a pass over one channel leaves the other channels' issues alone and a pass that finds
+            // no news leaves every issue as it was. It cannot live here: this method does not know
+            // which channels the delegate will cover.
             val result = delegate.refresh(filter, cutoffDate = cutoffDate)
 
             // A refresh does not change what is read: the pass mark alone moves the issue and the

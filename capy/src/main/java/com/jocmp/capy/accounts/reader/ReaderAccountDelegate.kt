@@ -64,13 +64,18 @@ internal class ReaderAccountDelegate(
 
     override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
         return withErrorHandling {
-            markPass()
+            // The moment this pass began, taken before the first article is fetched: every article
+            // the pass brings arrives at or after it, and the mark is committed at the end only for
+            // the channels the pass really brought something to (see `commitRefreshPass`).
+            val passStartedAt = TimeHelpers.nowUTC().toInstant().toEpochMilli()
 
             if (filter.hasArticlesSelected()) {
                 refreshTopLevelArticles(cutoffDate = cutoffDate)
             } else {
                 refreshArticles(filter.toStream(source), cutoffDate = cutoffDate)
             }
+
+            markPass(passStartedAt = passStartedAt)
             preferences.touchLastRefreshedAt()
         }
     }
@@ -528,15 +533,16 @@ internal class ReaderAccountDelegate(
 
     /**
      * The pass mark of the channels this pass covers. Every channel of the account is covered by an
-     * aggregate refresh, so one stamp is written to all of them, taken once and written before the
-     * first article is saved.
+     * aggregate refresh, so the same stamp is offered to all of them, but only the channels the pass
+     * really brought at least one new article to keep it: a pass that comes back with nothing leaves
+     * the marks — and the journal issue — where they were.
      */
-    private fun markPass() {
+    private fun markPass(passStartedAt: Long) {
         val feedIDs = database.feedsQueries.all().executeAsList().map { it.id }
 
-        articleRecords.startRefreshPass(
+        articleRecords.commitRefreshPass(
             feedIDs = feedIDs,
-            startedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli(),
+            startedAtMillis = passStartedAt,
         )
     }
 

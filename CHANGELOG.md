@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.43] - 2026-12-23
+
+### Fixed
+
+- The journal no longer shows an empty issue after a refresh that brought no news. The boundary of
+  the current issue is the start of the last pass that actually BROUGHT articles to the channel, not
+  the start of the last pass as such: a pass that comes back with nothing — no items at all, or only
+  items already stored — leaves the mark where it was, so the issue the owner is reading stays
+  exactly as it was instead of turning empty while the sidebar still counts hundreds of unread rows.
+  The same boundary cuts the archive, so an empty pass no longer moves the list into the archive
+  either. A channel with no mark at all (never refreshed in this database, or only ever refreshed
+  with an empty result) is the current issue in full, capped by the per-feed limit — the same rule
+  the list queries already follow with `refresh_passes.feed_id IS NULL`. The normal case — a pass
+  that does bring articles — is unchanged: the per-feed limit, the order and the holding of read
+  articles work as before.
+
+### Changed
+
+- The pass mark is committed at the end of a pass (`ArticleRecords.commitRefreshPass`) and only for
+  the channels the pass brought at least one new article to; all four account delegates (local,
+  Reader, Feedbin, Miniflux) take the stamp before their first fetch and commit it after their
+  articles are saved.
+
 ## [0.5.42] - 2026-12-22
 
 ### Added

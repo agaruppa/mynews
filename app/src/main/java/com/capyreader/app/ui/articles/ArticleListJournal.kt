@@ -215,9 +215,12 @@ fun ArticleListJournal(
  * one feed, every article once.
  *
  * The boundary is arrival, not the calendar: an article is a candidate for the current issue only
- * when it came into the database at its feed's last refresh, which is what [currentBatch] holds
- * (article id to the stamp it arrived with). Whatever the limit keeps out stays in the database and
- * in the channel's own list — nothing is deleted, and the next issue starts from the next refresh.
+ * when it came into the database at its feed's last refresh that brought articles, which is what
+ * [currentBatch] holds (article id to the stamp it arrived with). A refresh that found no news
+ * leaves that boundary where it was, so the issue stays as it was instead of turning empty; a
+ * channel that never brought anything is in the issue with its whole history, capped by the limit.
+ * Whatever the limit keeps out stays in the database and in the channel's own list — nothing is
+ * deleted, and the next issue starts from the next refresh that brings something.
  *
  * [perFeedLimit] of zero means the limit takes no part at all: no arrival filter, no per-feed
  * counting, the same list as without it.
@@ -346,8 +349,9 @@ private fun loadJournalIssue(
     }.executeAsList()
 
     // Only a real limit needs the arrival boundary; at zero the query is not even run. The
-    // boundary is the moment the last refresh pass began, so a pass that brought nothing gives an
-    // empty map and an empty issue — the previous batch is not kept as current.
+    // boundary is the start of the last pass that brought articles to each channel, so a pass that
+    // found no news leaves the batch — and the issue — exactly as it was, and a channel that never
+    // brought anything contributes its whole history, capped by the limit.
     val currentBatch = if (perFeedLimit > 0) records.journalCurrentBatch() else emptyMap()
 
     return journalIssue(

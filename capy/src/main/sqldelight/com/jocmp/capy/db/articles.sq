@@ -385,24 +385,40 @@ WHERE articles.feed_id = :feedID
   AND articles.published_at >= :publishedSince;
 
 -- The journal issue is cut by arrival, not by the calendar: an article belongs to the current issue
--- when it came into the database during the last refresh pass of ITS OWN channel — its `fetched_at`,
--- the stamp it was inserted with, is at or after the start of the last pass over `articles.feed_id`.
+-- when it came into the database during the last refresh pass of ITS OWN channel that actually
+-- brought articles — its `fetched_at`, the stamp it was inserted with, is at or after the start of
+-- that pass.
 --
 -- Why the mark is per channel and not one row for the database: a pass over one channel would
 -- otherwise move the single mark and push every other channel out of the issue, and before the
 -- first pass the one-row table would leave the issue empty. Each feed keeps its own mark, written
--- before a single article of that feed's pass is saved (see `ArticleRecords.startRefreshPass`), so
--- a pass that brings nothing still empties the part of a covered channel while the untouched
--- channels keep their batches. The two facts stay apart on purpose: `fetched_at` is one value per
--- article (when it arrived), the pass mark is one value per channel (when the pass began).
+-- only by a pass that brought that feed at least one new article (see
+-- `ArticleRecords.commitRefreshPass`), so a pass that comes back with nothing leaves the mark — and
+-- the issue the owner is reading — exactly where it was. The two facts stay apart on purpose:
+-- `fetched_at` is one value per article (when it arrived), the pass mark is one value per channel
+-- (when the pass that last brought something began).
+--
+-- A channel with no mark at all — never refreshed in this database, or only ever refreshed with an
+-- empty result — is the current issue in full: the same rule the list queries follow with
+-- `refresh_passes.feed_id IS NULL`, so no channel is ever cut out of the issue for the lack of a
+-- mark. The per-feed limit of the issue still applies to it, so it cannot flood the list.
 --
 -- The extras are not deleted: they stay in the channel and in the feed's own list. Nothing is
 -- compared to a date, so a feed that publishes late still brings its own batch.
 journalCurrentBatch:
 SELECT articles.id, articles.fetched_at
 FROM articles
-JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
-WHERE articles.fetched_at >= refresh_passes.started_at;
+LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+WHERE articles.fetched_at >= COALESCE(refresh_passes.started_at, 0);
+
+-- The channels a refresh pass brought articles to: every feed with at least one article that
+-- arrived at or after the moment the pass began. Read once at the end of a pass, so the pass mark
+-- is written only to the channels that really brought something and an empty pass cannot empty the
+-- issue the owner is reading (see `ArticleRecords.commitRefreshPass`).
+feedsArrivedSince:
+SELECT DISTINCT articles.feed_id
+FROM articles
+WHERE articles.fetched_at >= :sinceMillis;
 
 -- The quota is "no more than N articles a day" for the whole history, so every rank is reset: a
 -- rank left behind on an article the previous pass never looked at would keep it hidden.

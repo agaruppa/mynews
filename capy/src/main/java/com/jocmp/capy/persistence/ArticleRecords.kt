@@ -98,11 +98,42 @@ class ArticleRecords(
     }
 
     /**
-     * Marks the start of a refresh pass for the channels it covers: one stamp per channel, written
-     * before the pass saves anything of that channel. The journal issue is cut by it — an article
-     * is in the current issue when it arrived at or after the start of its own channel's last pass,
-     * so a pass that brings nothing empties that channel's part of the issue, while channels the
-     * pass never touched keep their batches.
+     * The boundary of a refresh pass: the moment the pass began, taken by the caller before its
+     * first article is fetched, so every article the pass brings arrives at or after it.
+     *
+     * Only the channels the pass brought articles to keep the new mark: the mark means "the start
+     * of the last pass that brought something", and that is the boundary the journal issue and the
+     * archive are cut by. A pass that comes back with nothing — no news at all, or only articles
+     * already stored (their arrival stamp is kept by the upsert) — leaves every mark where it was,
+     * so the issue the owner is reading does not turn empty and the archive does not swallow the
+     * list. See [startRefreshPass] for the raw write this uses.
+     *
+     * A pass over several channels writes the same stamp to every one of them that brought
+     * something (the caller takes it once); the mark is per channel, not per pass, so no channel
+     * can push another one out.
+     */
+    fun commitRefreshPass(feedIDs: List<String>, startedAtMillis: Long) {
+        if (feedIDs.isEmpty()) return
+
+        val arrived = arrivedFeedIDsSince(sinceMillis = startedAtMillis).toSet()
+        val brought = feedIDs.distinct().filter { feedID -> feedID in arrived }
+
+        startRefreshPass(feedIDs = brought, startedAtMillis = startedAtMillis)
+    }
+
+    /** The channels a pass that began at [sinceMillis] brought at least one article to. */
+    fun arrivedFeedIDsSince(sinceMillis: Long): List<String> {
+        return database.articlesQueries
+            .feedsArrivedSince(sinceMillis = sinceMillis)
+            .executeAsList()
+            .mapNotNull { row -> row.feed_id }
+    }
+
+    /**
+     * Writes the pass mark itself: one stamp per channel. This is the raw write — a refresh pass
+     * goes through [commitRefreshPass], which writes only the channels the pass brought articles
+     * to. Calling this directly moves the boundary whether or not anything arrived, which is what a
+     * pass that brought nothing must never do.
      *
      * A pass over several channels writes the same stamp to every one of them (the caller takes it
      * once); the mark is per channel, not per pass, so no channel can push another one out.
@@ -121,11 +152,15 @@ class ArticleRecords(
     }
 
     /**
-     * The articles that came into the database during the last refresh pass of their own channel,
-     * with the arrival stamp each of them got — the only ones a journal issue is built from when
-     * the per-channel limit is set. Read once per issue, not per article: the query settles the
-     * boundary for every channel at once. A channel with no mark contributes nothing, and a channel
-     * whose last pass brought nothing contributes nothing either.
+     * The articles that came into the database during the last refresh pass of their own channel
+     * that brought articles, with the arrival stamp each of them got — the only ones a journal
+     * issue is built from when the per-channel limit is set. Read once per issue, not per article:
+     * the query settles the boundary for every channel at once.
+     *
+     * A channel with no mark at all — never refreshed in this database, or only ever refreshed with
+     * an empty result — contributes its whole history: the same rule the list queries follow with
+     * `refresh_passes.feed_id IS NULL`, so no channel is cut out of the issue for the lack of a
+     * mark. The per-feed limit still caps how much of it the issue shows.
      *
      * The boundary is each feed's own pass mark, not one moment for the whole database and not the
      * newest arrival stamp in the table: a pass over one channel must not push the other channels
