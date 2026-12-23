@@ -1154,5 +1154,49 @@ private fun MarkReadOnScrollEffect(
                     }
                 }
         }
+
+        // 0.5.46: the end of the list closes the mark. The rule above marks the row that left the
+        // top of the viewport, so the last screen — which never leaves it — stayed unread however
+        // far the reader scrolled. When the list can no longer move forward and the reader has
+        // scrolled at all, the remainder up to the last row is marked, on the same high-water
+        // mark; the same rule serves the plain list and the magazine grid (see
+        // [endOfListMarkIndex]).
+        LaunchedEffect(scrollState) {
+            var markedEndIndex = -1
+
+            snapshotFlow {
+                Triple(
+                    scrollState.canScrollForward,
+                    scrollState.firstVisibleItemIndex,
+                    currentArticles.itemCount,
+                )
+            }
+                .distinctUntilChanged()
+                .collect { (canScrollForward, firstVisibleIndex, itemCount) ->
+                    val index = endOfListMarkIndex(
+                        itemCount = itemCount,
+                        canScrollForward = canScrollForward,
+                        firstVisibleItemIndex = firstVisibleIndex,
+                        highWaterMark = currentHighWaterMark,
+                    ) ?: return@collect
+
+                    // The same guard as the rule above: the mark only moves while the list is the
+                    // surface being read, and the same end is never marked twice.
+                    if (!currentActive || index <= markedEndIndex) return@collect
+
+                    val lastArticle = currentArticles[index] ?: return@collect
+
+                    markedEndIndex = index
+                    CapyLog.debug(
+                        "mark_read_on_scroll:end", mapOf(
+                            "articleID" to lastArticle.id,
+                            "index" to index,
+                            "itemCount" to itemCount,
+                        )
+                    )
+                    updateScrollHighWaterMark(index)
+                    markReadOnScroll(lastArticle.id)
+                }
+        }
     }
 }

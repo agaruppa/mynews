@@ -18,15 +18,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
@@ -70,8 +64,6 @@ fun MagazineArticleList(
     val positions = articles.positionsVisibleForNotes(noteFilter)
     val articleOptions = options.copy(dim = dimReadArticles)
     val columns = if (isExpanded()) WIDE_COLUMNS else COMPACT_COLUMNS
-    val localDensity = LocalDensity.current
-    var gridHeight by remember { mutableStateOf(0.dp) }
     val gridPadding = PaddingValues(
         start = GRID_HORIZONTAL_PADDING,
         end = GRID_HORIZONTAL_PADDING,
@@ -87,11 +79,7 @@ fun MagazineArticleList(
                 contentPadding = gridPadding,
                 horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
                 verticalArrangement = Arrangement.spacedBy(GRID_GAP),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { coordinates ->
-                        gridHeight = with(localDensity) { coordinates.size.height.toDp() }
-                    },
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(
                     count = positions.size,
@@ -140,9 +128,11 @@ fun MagazineArticleList(
                     }
                 }
 
+                // 0.5.46: the footer is a fixed 160 dp strip with its line at the top, not a whole
+                // screen of nothing under the last row of cards (see [FeedOverScrollBox]).
                 if (enableMarkReadOnScroll && articles.itemCount > 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        FeedOverScrollBox(height = gridHeight)
+                        FeedOverScrollBox()
                     }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {

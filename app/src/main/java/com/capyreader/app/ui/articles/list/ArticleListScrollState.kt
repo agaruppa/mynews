@@ -24,6 +24,12 @@ interface ArticleListScrollState {
     val isScrollInProgress: Boolean
     val maxVisibleItemSize: Int
 
+    /**
+     * Whether the list can still move forward, i.e. whether there is anything left below the
+     * viewport. 0.5.46: the mark-read-on-scroll rule that closes the list reads this.
+     */
+    val canScrollForward: Boolean
+
     fun firstVisibleItemKey(): Any?
 
     fun isItemVisible(index: Int): Boolean
@@ -60,6 +66,9 @@ private class LazyListScrollState(
     override val maxVisibleItemSize: Int
         get() = state.layoutInfo.visibleItemsInfo.map { it.size }.maxOrNull() ?: 0
 
+    override val canScrollForward: Boolean
+        get() = state.canScrollForward
+
     override fun firstVisibleItemKey(): Any? = state.layoutInfo.visibleItemsInfo.firstOrNull()?.key
 
     override fun isItemVisible(index: Int): Boolean =
@@ -86,6 +95,9 @@ private class LazyGridScrollState(
 
     override val maxVisibleItemSize: Int
         get() = state.layoutInfo.visibleItemsInfo.map { it.size.height }.maxOrNull() ?: 0
+
+    override val canScrollForward: Boolean
+        get() = state.canScrollForward
 
     override fun firstVisibleItemKey(): Any? = state.layoutInfo.visibleItemsInfo.firstOrNull()?.key
 

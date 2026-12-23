@@ -31,8 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
@@ -69,8 +67,6 @@ fun ArticleList(
         dim = dimReadArticles,
     )
     val currentTime = rememberCurrentTime()
-    val localDensity = LocalDensity.current
-    var listHeight by remember { mutableStateOf(0.dp) }
     // The rows the note filter lets through. The rows themselves are dropped, not their content: a
     // hidden note must not leave the height of a row and the spacing around it behind.
     val positions = articles.positionsVisibleForNotes(noteFilter)
@@ -81,11 +77,7 @@ fun ArticleList(
                 LazyColumn(
                     state = listState,
                     contentPadding = contentPadding,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onGloballyPositioned { coordinates ->
-                            listHeight = with(localDensity) { coordinates.size.height.toDp() }
-                        }
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     items(
                         count = positions.size,
@@ -132,7 +124,7 @@ fun ArticleList(
 
                     if (enableMarkReadOnScroll && articles.itemCount > 0) {
                         item {
-                            FeedOverScrollBox(height = listHeight)
+                            FeedOverScrollBox()
                         }
                     } else {
                         item {
@@ -218,8 +210,21 @@ private fun ArticleQuotaFooter(
     }
 }
 
+/**
+ * The room the list has below its last row while mark-read-on-scroll is on, with the end-of-list
+ * line in it.
+ *
+ * 0.5.46: the box used to be as tall as the list's own viewport — 675 dp on a phone — so the list
+ * ended in a screen of nothing and the line sat at the very bottom of it, out of sight until the
+ * reader scrolled one more screen for no reason. The height is now fixed and small, and the line
+ * sits at the top of the box, right under the last card: it is the first thing the reader sees
+ * when the list ends, and the scroll still has enough room past the last row for the end-of-list
+ * rule to fire. When the setting is off the list keeps its plain 8 dp spacer.
+ */
+val FeedOverScrollFooterHeight = 160.dp
+
 @Composable
-fun FeedOverScrollBox(height: Dp) {
+fun FeedOverScrollBox(height: Dp = FeedOverScrollFooterHeight) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -229,8 +234,8 @@ fun FeedOverScrollBox(height: Dp) {
             stringResource(R.string.end_of_feed_text),
             fontStyle = FontStyle.Italic,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp)
         )
     }
 }

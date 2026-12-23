@@ -36,13 +36,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.capyreader.app.R
 import com.capyreader.app.preferences.ThemeMode
 import com.capyreader.app.ui.components.LocalSnackbarHost
@@ -191,7 +196,13 @@ fun ArticleListJournal(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(count = visibleIssue.size, key = { index -> visibleIssue[index].article.id }) { index ->
+        items(
+            count = visibleIssue.size,
+            key = { index -> visibleIssue[index].article.id },
+            // 0.5.46: every row of the issue is the same kind of card, so the list can reuse the
+            // subcompose slot instead of treating each row as a new content type.
+            contentType = { "journal_card" },
+        ) { index ->
             val row = visibleIssue[index]
 
             ArticleJournalCard(
@@ -202,9 +213,9 @@ fun ArticleListJournal(
                 currentTime = currentTime,
                 onSelect = { onSelect(row.article) },
                 onMarkAllRead = onMarkAllRead,
-                modifier = Modifier
-                    .animateItem()
-                    .padding(horizontal = 16.dp),
+                // 0.5.46: no .animateItem() here — an appearing card was animated on every pass
+                // and the animation is what the scroll could not afford.
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
     }
@@ -368,6 +379,9 @@ private val CARD_SHAPE = RoundedCornerShape(12.dp)
 private val CARD_MEDIA_SHAPE = RoundedCornerShape(12.dp)
 private const val READ_IMAGE_ALPHA = 0.6f
 
+/** How much of the screen's width the list padding and the card padding take from a cover. */
+private val CARD_MEDIA_SIDE_PADDING = 32.dp
+
 /**
  * The Flipboard-style card the journal uses for every article. The source (channel) is a line at
  * the top of the card, not a strip above it: a circle with the channel's first letter, coloured
@@ -409,6 +423,18 @@ fun ArticleJournalCard(
     val openArticleMenu = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         setArticleMenuOpen(true)
+    }
+
+    // 0.5.46: the size the cover is decoded at — the width the card draws its picture at (the
+    // screen minus the list padding and the card padding) and the 16:9 height that goes with it.
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val (mediaWidthPx, mediaHeightPx) = remember(configuration.screenWidthDp, density) {
+        val width = with(density) {
+            (configuration.screenWidthDp.dp - CARD_MEDIA_SIDE_PADDING * 2).toPx()
+        }.toInt().coerceAtLeast(1)
+
+        width to (width * 9 / 16).coerceAtLeast(1)
     }
 
     Column(
@@ -455,40 +481,56 @@ fun ArticleJournalCard(
         Spacer(Modifier.height(12.dp))
 
         if (imageURL != null) {
+            // 0.5.46: one layer for the whole media block. The cover, the scrim and the headline
+            // used to be three nodes: a clip on the box, an alpha layer on the image alone and a
+            // full-size gradient Box on top of it. That is the drawing cost a long issue paid for
+            // on every card. The shape and the dim are now one graphicsLayer on the box itself,
+            // and the scrim is drawn by the image's own node — one pass, no extra layout node.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(CARD_MEDIA_SHAPE)
+                    .graphicsLayer(
+                        shape = CARD_MEDIA_SHAPE,
+                        clip = true,
+                        alpha = if (dim) READ_IMAGE_ALPHA else 1f,
+                    )
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 AsyncImage(
-                    model = imageURL,
+                    model = ImageRequest.Builder(context)
+                        .data(imageURL)
+                        // The cover is decoded at the size the card draws it: a picture decoded at
+                        // its own full resolution was scaled down on every frame.
+                        .size(mediaWidthPx, mediaHeightPx)
+                        .crossfade(false)
+                        .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(if (dim) READ_IMAGE_ALPHA else 1f)
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
-                )
-
-                // The headline sits over the lower part of the cover, in white over a scrim that
-                // fades from transparent to black at 75% so the light theme and the dark theme read
-                // the same over a picture.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
+                        .drawWithCache {
+                            // The headline sits over the lower part of the cover, in white over a
+                            // scrim that fades from transparent to black at 75% so the light theme
+                            // and the dark theme read the same over a picture.
+                            val scrim = Brush.verticalGradient(
                                 0.35f to Color.Transparent,
                                 1f to Color.Black.copy(alpha = 0.75f),
                             )
-                        )
+
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(brush = scrim)
+                            }
+                        },
                 )
 
                 if (title.isNotBlank()) {
+                    // The dim is the box's layer now, so the headline is the plain white it was:
+                    // the alpha of the whole block takes it down together with the cover.
                     Text(
                         text = title,
-                        color = Color.White.copy(alpha = if (dim) READ_IMAGE_ALPHA else 1f),
+                        color = Color.White,
                         fontSize = 20.sp,
                         lineHeight = 24.sp,
                         fontWeight = FontWeight.Bold,
@@ -565,32 +607,36 @@ fun ArticleJournalCard(
 
     val articleActions = LocalArticleActions.current
 
-    ArticleActionMenu(
-        expanded = isArticleMenuOpen,
-        article = article,
-        index = index,
-        showLabels = labelsActions.showLabels,
-        showSaveForLater = articleActions.showSaveForLater,
-        onMarkAllRead = {
-            setArticleMenuOpen(false)
-            onMarkAllRead(it)
-        },
-        onOpenLabels = {
-            setArticleMenuOpen(false)
-            labelsActions.openSheet(article.id)
-        },
-        onSaveForLater = { url ->
-            setArticleMenuOpen(false)
-            articleActions.saveForLater(url) { result ->
-                if (result.isSuccess) {
-                    scope.launch { snackbarHost.showSnackbar(savedForLaterMessage) }
+    // 0.5.46: the menu is built only while it is open. It used to be composed for every card in
+    // the issue — a DropdownMenu per row, on screen or not.
+    if (isArticleMenuOpen) {
+        ArticleActionMenu(
+            expanded = true,
+            article = article,
+            index = index,
+            showLabels = labelsActions.showLabels,
+            showSaveForLater = articleActions.showSaveForLater,
+            onMarkAllRead = {
+                setArticleMenuOpen(false)
+                onMarkAllRead(it)
+            },
+            onOpenLabels = {
+                setArticleMenuOpen(false)
+                labelsActions.openSheet(article.id)
+            },
+            onSaveForLater = { url ->
+                setArticleMenuOpen(false)
+                articleActions.saveForLater(url) { result ->
+                    if (result.isSuccess) {
+                        scope.launch { snackbarHost.showSnackbar(savedForLaterMessage) }
+                    }
                 }
+            },
+            onDismissRequest = {
+                setArticleMenuOpen(false)
             }
-        },
-        onDismissRequest = {
-            setArticleMenuOpen(false)
-        }
-    )
+        )
+    }
 }
 
 /**

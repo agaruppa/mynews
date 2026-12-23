@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.46] - 2026-12-23
+
+### Fixed
+
+- Scrolling the journal issue no longer stutters. The card paid for its cover three times over: two
+  clips on the picture, a separate dim layer on the image alone and a full-size gradient box drawn
+  over it for every card in the issue, a menu composed for every card whether open or not, and a
+  cover decoded at its own full resolution and scaled down on every frame. The media block is now
+  one layer (shape, clip and dim together) with the gradient drawn by the picture's own node, the
+  menu is built only while it is open, the cover is decoded at the size the card draws it, and the
+  list tells its rows apart by content type instead of animating each one in. The card looks the
+  same as before.
+
+- The list no longer ends in a screen of nothing. With mark-read-on-scroll on, the end-of-list box
+  was as tall as the list's own viewport (675 dp on a phone) and the "All caught up!" line sat at
+  its very bottom, out of sight. The box is now a fixed 160 dp and the line sits at its top, right
+  under the last card.
+
+### Changed
+
+- Mark-read-on-scroll now closes the list. Scrolling marked only the rows that left the top of the
+  viewport, so the last screen — in the plain list and in the magazine grid alike — stayed unread
+  however far the reader scrolled. Once the list cannot move forward any more, the remainder up to
+  the last row is marked read, on the same high-water mark. A short list that fits the screen and
+  was never scrolled is left alone.
+
 ## [0.5.45] - 2026-12-23
 
 ### Changed
