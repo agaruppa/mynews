@@ -1,0 +1,2 @@
+On-device translation (Google ML Kit) is removed: the app translates with the online engines only, and the free build carries no proprietary Google libraries at all.
+The APK is half the size it was: 14.9 MB instead of 31.3 MB.
