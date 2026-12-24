@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.local
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.FeedOption
@@ -474,6 +476,11 @@ internal class LocalAccountDelegate(
                 )
             }
 
+            // 0.5.51: the quota buckets this batch lands in — one channel, the days of the
+            // articles it stores — are ranked inside this same transaction, so a new
+            // article is visible the moment it is stored, not at the end of the pass.
+            val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
             candidates.forEach { row ->
                 val parsedItem = row.parsedItem
                 val item = row.item
@@ -490,6 +497,9 @@ internal class LocalAccountDelegate(
                 if (parsedItem.id != null && withinCutoff && !blocked) {
                     val enclosureType = parsedItem.enclosures.firstOrNull()?.type
 
+                    val quotaDay = quotaDayFor(publishedAt = publishedAt)
+                    quotaBuckets.getOrPut(feed.id) { mutableSetOf() }.add(quotaDay)
+
                     database.articlesQueries.create(
                         id = parsedItem.id,
                         feed_id = feed.id,
@@ -503,6 +513,7 @@ internal class LocalAccountDelegate(
                         published_at = publishedAt,
                         fetched_at = fetchedAt,
                         enclosure_type = enclosureType,
+                        quota_day = quotaDay,
                     )
 
                     articleRecords.createStatus(
@@ -522,6 +533,8 @@ internal class LocalAccountDelegate(
                     }
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

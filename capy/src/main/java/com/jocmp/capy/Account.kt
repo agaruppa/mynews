@@ -313,9 +313,11 @@ data class Account(
             // every unread article of the previous issue exactly as it was before the pass. Marking
             // the previous issue read here emptied the Unread filter on every pull-to-refresh
             // (0.5.33 and earlier); the owner rejected that behaviour outright.
-            feedQuotaRecords.recomputeFeeds(
-                feedIDs = articleRecords.arrivedFeedIDsSince(sinceMillis = passStartedAt),
-            )
+            // 0.5.51: the quota no longer needs the end of the pass. Every article the pass stored
+            // was ranked in its own bucket inside the insert transaction (D1), so the pass is over
+            // and the list is already right. The old call re-ranked every article of every channel
+            // the pass touched — 7.1 s and a 1.5 GB WAL on the owner's database for a result the
+            // inserts had already written.
 
             if (cutoffDate != null) {
                 articleRecords.deleteOldArticles(before = cutoffDate)
@@ -550,10 +552,41 @@ data class Account(
     }
 
     /**
-     * Recomputes the per-feed daily quota ranks for the last week. Cheap, so it also runs on
-     * every refresh; the app calls it on launch once the local calendar day has changed.
+     * 0.5.51: the quota columns are brought up to date at launch. Two jobs, both rare:
+     *
+     *  - the day backfill: rows written before 0.5.51 have no `quota_day` yet, and until it is
+     *    filled they stay visible (`quota_hidden = 0`), never hidden by an unfinished pass;
+     *  - a change of the device's time zone: the day buckets are derived from the article's own
+     *    date in the user's zone, so a zone that moved re-derives them and re-ranks the database.
+     *    Nothing else ever moves them — not the clock, not the calendar day, not a refresh.
      */
-    suspend fun recomputeQuotaRanks() {
+    suspend fun ensureQuotaState() = withIOContext {
+        val stamp = quotaZoneStamp()
+        val stored = preferences.quotaZone.get()
+
+        val filled = feedQuotaRecords.backfillDays()
+
+        if (stored == stamp) {
+            if (filled > 0) feedQuotaRecords.recompute()
+
+            return@withIOContext
+        }
+
+        // First launch after 0.5.51: the backfill just derived the days in the zone the device is
+        // in now, so there is nothing to re-derive — only the flags to rank.
+        if (stored.isNotEmpty()) {
+            feedQuotaRecords.rederiveDays()
+        }
+
+        preferences.quotaZone.set(stamp)
+        feedQuotaRecords.recompute()
+    }
+
+    /**
+     * The manual "recompute": the whole database, in one pass. Nothing in the ordinary flow calls
+     * this — an insert, a star and a quota change each recompute their own bucket.
+     */
+    suspend fun recomputeQuotaRanks() = withIOContext {
         feedQuotaRecords.recompute()
     }
 

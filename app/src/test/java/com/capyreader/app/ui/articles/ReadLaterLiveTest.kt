@@ -4,6 +4,7 @@ import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.ArticleRecords
+import com.jocmp.capy.quotaDayFor
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -100,6 +101,7 @@ class ReadLaterLiveTest {
             summary = "Excerpt",
             image_url = null,
             published_at = System.currentTimeMillis() / 1000,
+            quota_day = quotaDayFor(publishedAt = System.currentTimeMillis() / 1000),
             enclosure_type = null,
             fetched_at = System.currentTimeMillis(),
         )

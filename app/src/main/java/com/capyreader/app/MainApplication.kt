@@ -60,7 +60,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
             // killed before the account screen ran. The work is unique and kept, so a second start
             // does not add a second task and a change of interval still wins.
             get<RefreshScheduler>().initialize()
-            refreshQuotaRanksForNewDay()
+            ensureQuotaState()
         }
 
         // After the account modules: the launch snapshot reads the database through [Account].
@@ -72,7 +72,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
     /**
      * M13: once per launch, so the journal shows the app was opened at all. The engine is the one
      * the build really uses (an untouched setting means the build's default, not "no engine"), and
-     * the quota day is the local date the ranks were last computed for.
+     * the quota day is the local date the quota columns were last brought up to date.
      */
     private fun logAppStart() {
         val preferences = get<AppPreferences>()
@@ -92,21 +92,20 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
     }
 
     /**
-     * The per-feed daily quota counts articles published on a local calendar date, so the ranks go
-     * stale at local midnight. Refresh does it too, but a device that stays offline would never get
-     * there — recompute once per local day at launch.
+     * 0.5.51: the quota columns are brought up to date at launch, and only when there is something
+     * to do — the day backfill for rows written before this build, or a full re-rank when the
+     * device's time zone has moved. The local midnight no longer matters: an article's bucket is
+     * the local day of its own date, written once and never moved by the clock.
+     *
+     * The local date is still recorded, so the journal can say when the quota was last checked.
      */
-    private fun refreshQuotaRanksForNewDay() {
+    private fun ensureQuotaState() {
         MainScope().launchIO {
             val preferences = get<AppPreferences>()
             val today = LocalDate.now().toString()
 
-            if (preferences.quotaComputedDay.get() == today) {
-                return@launchIO
-            }
-
             try {
-                get<Account>().recomputeQuotaRanks()
+                get<Account>().ensureQuotaState()
                 preferences.quotaComputedDay.set(today)
             } catch (e: Throwable) {
                 CapyLog.error("quota_day_check", e)

@@ -6,6 +6,7 @@ import com.jocmp.capy.ArticleStatus
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.ArticleRecords
+import com.jocmp.capy.quotaDayFor
 import java.time.ZonedDateTime
 import java.util.UUID
 import org.junit.After
@@ -139,6 +140,7 @@ class StarredHistoryTest {
                 summary = "Excerpt of $id",
                 image_url = null,
                 published_at = fetchedAtMillis / 1000,
+                quota_day = quotaDayFor(publishedAt = fetchedAtMillis / 1000),
                 enclosure_type = null,
                 fetched_at = fetchedAtMillis,
             )

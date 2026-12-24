@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.reader
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.Source
@@ -571,6 +573,11 @@ internal class ReaderAccountDelegate(
         // a feed that re-delivers an old item would otherwise look like a fresh one.
         val fetchedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli()
 
+        // 0.5.51: the quota buckets this batch lands in — the channel and the local day of
+        // each article it stores — are ranked inside this same transaction, so a new
+        // article is visible the moment it is stored.
+        val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
         database.transactionWithErrorHandling {
                 val labels = savedSearchRecords.allIDs()
 
@@ -578,6 +585,9 @@ internal class ReaderAccountDelegate(
                     val updated = TimeHelpers.nowUTC()
                     val enclosures = ReaderEnclosureParsing.validEnclosures(item)
                     val enclosureType = enclosures.firstOrNull()?.type
+
+                    val quotaDay = quotaDayFor(publishedAt = item.published)
+                    quotaBuckets.getOrPut(item.origin.streamId) { mutableSetOf() }.add(quotaDay)
 
                     database.articlesQueries.create(
                         id = item.hexID,
@@ -592,6 +602,7 @@ internal class ReaderAccountDelegate(
                         published_at = item.published,
                         fetched_at = fetchedAtMillis,
                         enclosure_type = enclosureType,
+                        quota_day = quotaDay,
                     )
 
                 articleRecords.updateStatus(
@@ -625,6 +636,8 @@ internal class ReaderAccountDelegate(
                     )
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

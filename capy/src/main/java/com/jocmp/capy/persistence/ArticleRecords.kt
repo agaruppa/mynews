@@ -39,6 +39,10 @@ class ArticleRecords(
     val bySavedSearch = BySavedSearch(database)
     val byToday = ByToday(database)
 
+    // 0.5.51: a star is a change to one quota bucket, not to the whole database (see
+    // `FeedQuotaRecords.recomputeBucketsForArticles`).
+    private val feedQuotaRecords = FeedQuotaRecords(database)
+
     suspend fun find(articleID: String): Article? = withIOContext {
         database.articlesQueries.findBy(
             articleID = articleID,
@@ -377,6 +381,10 @@ class ArticleRecords(
             }
 
             database.articlesQueries.updateStaleStars()
+
+            // 0.5.51: the starred articles of this batch gave their slots back, so the buckets they
+            // sit in are ranked again. Nothing else in the database moves.
+            feedQuotaRecords.recomputeBucketsForArticles(articleIDs)
         }
     }
 
@@ -400,20 +408,34 @@ class ArticleRecords(
         )
     }
 
+    /**
+     * 0.5.51: starring gives the article's slot back and hides nothing, so the bucket it sits in is
+     * ranked again — its own channel and its own local day, nothing else.
+     */
     fun addStar(articleID: String) {
         database.articlesQueries.markStarred(
             articleID = articleID,
             starred = true,
             lastUnstarredAt = null,
         )
+
+        feedQuotaRecords.recomputeBucketsForArticles(listOf(articleID))
     }
 
+    /**
+     * 0.5.51: unstarring takes the slot away again. It used to hide the article itself: the old
+     * pass left a starred article with no rank at all, and the moment the star came off, the
+     * article was suddenly past the quota. The bucket is now ranked from scratch, so the article
+     * keeps the place its own date gives it.
+     */
     fun removeStar(articleID: String) {
         database.articlesQueries.markStarred(
             articleID = articleID,
             starred = false,
             lastUnstarredAt = nowUTC().toEpochSecond(),
         )
+
+        feedQuotaRecords.recomputeBucketsForArticles(listOf(articleID))
     }
 
     /**

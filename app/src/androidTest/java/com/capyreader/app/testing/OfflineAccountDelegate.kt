@@ -5,6 +5,7 @@ import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.db.Database
+import com.jocmp.capy.quotaDayFor
 import kotlinx.coroutines.CompletableDeferred
 import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -117,6 +118,7 @@ class OfflineAccountDelegate(private val database: Database) : AccountDelegate {
             summary = article.title,
             image_url = null,
             published_at = article.publishedAt.toEpochSecond(),
+            quota_day = quotaDayFor(publishedAt = article.publishedAt.toEpochSecond()),
             enclosure_type = null,
         )
 

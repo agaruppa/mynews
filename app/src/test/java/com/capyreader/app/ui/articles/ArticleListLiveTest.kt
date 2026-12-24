@@ -9,6 +9,7 @@ import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.ArticleRecords
+import com.jocmp.capy.quotaDayFor
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -499,6 +500,7 @@ class ArticleListLiveTest {
                 summary = "Excerpt of $id",
                 image_url = null,
                 published_at = publishedAtMillis / 1000,
+                quota_day = quotaDayFor(publishedAt = publishedAtMillis / 1000),
                 enclosure_type = null,
                 fetched_at = fetchedAtMillis ?: publishedAtMillis,
             )

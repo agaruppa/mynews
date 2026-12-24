@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.miniflux
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.orThrow
@@ -467,6 +469,11 @@ internal class MinifluxAccountDelegate(
         // `journalCurrentBatch`).
         val fetchedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli()
 
+        // 0.5.51: the quota buckets this batch lands in — the channel and the local day of
+        // each article it stores — are ranked inside this same transaction, so a new
+        // article is visible the moment it is stored.
+        val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
         database.transactionWithErrorHandling {
             entries.forEach { entry ->
                 val updated = TimeHelpers.nowUTC()
@@ -488,9 +495,13 @@ internal class MinifluxAccountDelegate(
                 val imageURL = MinifluxEnclosureParsing.parsedImageURL(entry)
                 val enclosures = entry.enclosures.orEmpty()
 
+                val feedID = entry.feed_id.toString()
+                val quotaDay = quotaDayFor(publishedAt = publishedAt)
+                quotaBuckets.getOrPut(feedID) { mutableSetOf() }.add(quotaDay)
+
                 database.articlesQueries.create(
                     id = articleID,
-                    feed_id = entry.feed_id.toString(),
+                    feed_id = feedID,
                     title = entry.title.stripTitleMarkup(),
                     author = entry.author,
                     content_html = entry.content,
@@ -501,6 +512,7 @@ internal class MinifluxAccountDelegate(
                     published_at = publishedAt,
                     fetched_at = fetchedAtMillis,
                     enclosure_type = enclosures.firstOrNull()?.mime_type,
+                    quota_day = quotaDay,
                 )
 
                 articleRecords.createStatus(
@@ -519,6 +531,8 @@ internal class MinifluxAccountDelegate(
                     )
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

@@ -6,6 +6,7 @@ import com.jocmp.capy.ArticleStatus
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.ArticleRecords
+import com.jocmp.capy.quotaDayFor
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
@@ -160,7 +161,7 @@ class ReadLaterQuotaTest {
             )
         }
 
-        database.articlesQueries.updateQuotaRanks(tzOffsetSeconds = 0)
+        database.articlesQueries.recomputeAllQuotaBuckets()
 
         val plain = plainList().filter { it.startsWith("article-") }
 
@@ -220,6 +221,7 @@ class ReadLaterQuotaTest {
                 summary = "Excerpt of $id",
                 image_url = null,
                 published_at = publishedAtMillis / 1000,
+                quota_day = quotaDayFor(publishedAt = publishedAtMillis / 1000),
                 enclosure_type = null,
                 fetched_at = publishedAtMillis,
             )

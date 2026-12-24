@@ -52,7 +52,7 @@ AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 ORDER BY articles.published_at DESC, articles.id DESC
 LIMIT :limit OFFSET :offset;
@@ -101,7 +101,7 @@ AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 ORDER BY articles.published_at ASC, articles.id ASC
 LIMIT :limit OFFSET :offset;
@@ -134,7 +134,7 @@ AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summ
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND ((article_statuses.starred = :starred AND article_statuses.last_unstarred_at IS NULL OR article_statuses.last_unstarred_at >= :lastUnstarredAt) OR :starred IS NULL)
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL);
 
 findArticleIDs:
@@ -160,7 +160,7 @@ AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summ
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND articles.feed_id IN :feedIDs
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND (
     :afterArticleID IS NULL
@@ -213,7 +213,7 @@ AND (refresh_passes.feed_id IS NULL
 AND ((article_statuses.starred = :starred AND article_statuses.last_unstarred_at IS NULL OR article_statuses.last_unstarred_at >= :lastUnstarredAt) OR :starred IS NULL)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
@@ -250,7 +250,7 @@ AND (refresh_passes.feed_id IS NULL
 AND ((article_statuses.starred = :starred AND article_statuses.last_unstarred_at IS NULL OR article_statuses.last_unstarred_at >= :lastUnstarredAt) OR :starred IS NULL)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
@@ -287,7 +287,7 @@ AND (refresh_passes.feed_id IS NULL
 AND ((article_statuses.starred = :starred AND article_statuses.last_unstarred_at IS NULL OR article_statuses.last_unstarred_at >= :lastUnstarredAt) OR :starred IS NULL)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
@@ -324,7 +324,7 @@ AND (refresh_passes.feed_id IS NULL
 AND ((article_statuses.starred = :starred AND article_statuses.last_unstarred_at IS NULL OR article_statuses.last_unstarred_at >= :lastUnstarredAt) OR :starred IS NULL)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
@@ -353,4 +353,4 @@ AND (refresh_passes.feed_id IS NULL
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 AND feeds.daily_quota > 0
 AND COALESCE(article_statuses.starred, 0) = 0
-AND (articles.quota_rank IS NULL OR articles.quota_rank > feeds.daily_quota);
+AND articles.quota_hidden = 1;

@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.51] - 2026-12-24 — quota engine, step 1: storage and recalculation
+
+Daily quotas are now stored on the article itself (`articles.quota_day`, `articles.quota_hidden`) instead of being recomputed over the whole database with a temporary rank table.
+
+- Migration 35 adds `quota_day` and `quota_hidden` (default 0) plus two indexes: `(feed_id, quota_day, published_at DESC, id DESC)` for one bucket, and a partial `(published_at DESC, id DESC) WHERE quota_hidden = 0` for the list. The backfill is batched and idempotent, and an interrupted backfill leaves every article visible.
+- `quota_day` is the user's local day. It is written when the article is inserted (from `published_at`, or the day of arrival when a channel sends no date) and only rewritten by the backfill or by a time-zone change.
+- A channel-day bucket is ranked on its own: `rank = 1 + newer unstarred articles of the same channel and day`, `quota_hidden = rank > daily_quota`. Inserting an article, starring or unstarring one, or changing a channel's quota recalculates only the buckets it touches. On 68 channels / 204k articles a full pass is 185 ms (was ~7 s), and one bucket is a single UPDATE.
+- `resetQuotaRanks` / `resetQuotaRanksForFeeds` and the temporary `quota_ranks` table are gone. `recompute()` / `recomputeFeeds()` remain as thin wrappers for the backfill, a time-zone change and the manual "recalculate".
+- Unstarring an article no longer hides it, and starring one gives its slot back to the channel.
+- `FeedQuotaRankParityTest` is replaced by `FeedQuotaParityTest`: the bucket-at-a-time result must equal a whole-database pass over the same synthetic data.
+
 ## [0.5.50] - 2026-12-23
 
 ### Changed

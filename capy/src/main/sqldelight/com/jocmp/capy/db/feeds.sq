@@ -153,3 +153,7 @@ UPDATE feeds SET daily_quota = :quota WHERE id = :feedID;
 -- full-table rank reset and the ranking altogether.
 hasQuotaFeeds:
 SELECT EXISTS(SELECT 1 FROM feeds WHERE daily_quota > 0);
+
+-- 0.5.51: the quota of one channel, read by the incremental pass before it ranks a bucket.
+dailyQuotaForFeed:
+SELECT daily_quota FROM feeds WHERE id = :feedID;

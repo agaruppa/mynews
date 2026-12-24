@@ -57,7 +57,7 @@ AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
-     OR articles.quota_rank <= feeds.daily_quota)
+     OR articles.quota_hidden = 0)
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 GROUP BY articles.feed_id;
 
@@ -119,7 +119,8 @@ INSERT INTO articles(
     image_url,
     published_at,
     enclosure_type,
-    fetched_at
+    fetched_at,
+    quota_day
 )
 VALUES (
 :id,
@@ -133,7 +134,8 @@ VALUES (
 :image_url,
 :published_at,
 :enclosure_type,
-:fetched_at
+:fetched_at,
+:quota_day
 )
 ON CONFLICT(id) DO UPDATE
 SET
@@ -444,49 +446,6 @@ SELECT DISTINCT articles.feed_id
 FROM articles
 WHERE articles.fetched_at >= :sinceMillis;
 
--- The quota is "no more than N articles a day" for the whole history, so every rank is reset: a
--- rank left behind on an article the previous pass never looked at would keep it hidden.
-resetQuotaRanks:
-UPDATE articles SET quota_rank = NULL;
-
--- Every article of a feed with a quota gets a rank, except the starred ones: a NULL rank therefore
--- means "starred" (visible, never occupies the quota), never "not counted yet".
---
--- 0.5.49: the ranks are materialised into a TEMP table keyed by article id before they are written
--- to the rows. The previous single statement read the window function's result back through a
--- correlated subquery — `SET quota_rank = (SELECT rank FROM ranked WHERE ranked.id = articles.id)`
--- — and SQLite re-evaluated the whole `ranked` CTE for every row it updated (EXPLAIN: CORRELATED
--- SCALAR SUBQUERY, SCAN ranked): O(n²). On the owner's database (68 feeds, ~200k articles) that
--- was 375 s of a 5 minute manual refresh. Materialised, the same write is one index seek per row:
--- 0.46 s. The numbers written are the same, bit for bit — the PARTITION BY, the ORDER BY and the
--- predicate are unchanged, only the way the rank reaches its row.
---
--- `UPDATE articles SET quota_rank = quota_ranks.rank FROM quota_ranks ...` would be shorter but
--- needs SQLite 3.33 (2020), and minSdk is 30, where the system SQLite is 3.28: the TEMP table works
--- on every supported version.
-updateQuotaRanks {
-  CREATE TEMP TABLE IF NOT EXISTS quota_ranks(
-    id TEXT NOT NULL PRIMARY KEY,
-    rank INTEGER NOT NULL
-  );
-  DELETE FROM quota_ranks;
-  INSERT INTO quota_ranks(id, rank)
-  SELECT articles.id AS id,
-         ROW_NUMBER() OVER (
-           PARTITION BY articles.feed_id,
-                        CAST((COALESCE(articles.published_at, CAST(strftime('%s', 'now') AS INTEGER)) + :tzOffsetSeconds) / 86400 AS INTEGER)
-           ORDER BY COALESCE(articles.published_at, CAST(strftime('%s', 'now') AS INTEGER)) DESC, articles.id DESC) AS rank
-  FROM articles
-  JOIN feeds ON feeds.id = articles.feed_id
-  LEFT JOIN article_statuses ON article_statuses.article_id = articles.id
-  WHERE feeds.daily_quota > 0
-    AND COALESCE(article_statuses.starred, 0) = 0;
-  UPDATE articles
-  SET quota_rank = (SELECT quota_ranks.rank FROM quota_ranks WHERE quota_ranks.id = articles.id)
-  WHERE articles.id IN (SELECT id FROM quota_ranks);
-  DELETE FROM quota_ranks;
-}
-
 -- P14: the archive's retention removes a page for good. Which pages those are is decided in Kotlin
 -- (`archiveExpired`), because the archive is a view over these rows and not a table of its own; this
 -- query only takes the rows it is given, with the same dependants `deletePageByID` takes.
@@ -509,56 +468,180 @@ JOIN feeds ON articles.feed_id = feeds.id
 WHERE feeds.read_later = 1
 AND articles.url IS NOT NULL;
 
--- Ranks are partitioned by feed, so one feed can be re-ranked on its own: the result is identical
--- to the full pass restricted to that feed, and the cost is that feed's articles only. This is what
--- a single mark-read uses instead of the whole-table recompute.
-resetQuotaRanksForFeeds:
-UPDATE articles SET quota_rank = NULL WHERE feed_id IN :feedIDs;
-
--- 0.5.49: same rewrite as `updateQuotaRanks` — the ranks go into a TEMP table keyed by article id
--- first, so the write back to the rows is an index seek instead of a re-run of the ranked CTE per
--- row. This is the query a manual refresh now uses (it re-ranks only the channels the pass brought
--- articles to), so it is the one the owner feels.
-updateQuotaRanksForFeeds {
-  CREATE TEMP TABLE IF NOT EXISTS quota_ranks(
-    id TEXT NOT NULL PRIMARY KEY,
-    rank INTEGER NOT NULL
-  );
-  DELETE FROM quota_ranks;
-  INSERT INTO quota_ranks(id, rank)
-  SELECT articles.id AS id,
-         ROW_NUMBER() OVER (
-           PARTITION BY articles.feed_id,
-                        CAST((COALESCE(articles.published_at, CAST(strftime('%s', 'now') AS INTEGER)) + :tzOffsetSeconds) / 86400 AS INTEGER)
-           ORDER BY COALESCE(articles.published_at, CAST(strftime('%s', 'now') AS INTEGER)) DESC, articles.id DESC) AS rank
-  FROM articles
-  JOIN feeds ON feeds.id = articles.feed_id
-  LEFT JOIN article_statuses ON article_statuses.article_id = articles.id
-  WHERE feeds.daily_quota > 0
-    AND feeds.id IN :feedIDs
-    -- Both sides of the restriction are spelled out so the planner drives the pass from the
-    -- articles_feed index instead of scanning every article in the database.
-    AND articles.feed_id IN :feedIDs
-    AND COALESCE(article_statuses.starred, 0) = 0;
-  UPDATE articles
-  SET quota_rank = (SELECT quota_ranks.rank FROM quota_ranks WHERE quota_ranks.id = articles.id)
-  WHERE articles.id IN (SELECT id FROM quota_ranks);
-  DELETE FROM quota_ranks;
-}
-
 feedIDForArticle:
 SELECT feed_id FROM articles WHERE id = :articleID;
 
 feedIDsForArticles:
 SELECT DISTINCT feed_id FROM articles WHERE id IN :articleIDs;
 
+-- 0.5.51: the quota stopped being a rank recomputed over the whole history on every pass. Each
+-- article now carries two facts written once: `quota_day`, the local calendar day of its own
+-- publication date, and `quota_hidden`, whether that day's quota hides it. A bucket is one channel
+-- on one local day — the unit both the rule and the cost are measured in: an insert, a star or a
+-- quota change recomputes the buckets it touched and nothing else (0.17 ms per bucket on the
+-- owner's 200k-article database against 7.1 s for the old whole-table pass).
+--
+-- The rule itself is unchanged: no more than N articles a day per channel over the whole history,
+-- newest first inside the day, everything past N hidden, starred articles never counted and never
+-- hidden, a channel with no quota hides nothing.
+--
+-- The day is the user's local day of `published_at`, computed in Kotlin with the zone's own rules
+-- (not with one offset for the whole history, which is wrong for every day on the other side of a
+-- daylight saving change) and then fixed. An article with no date is given the day it was stored
+-- on, not the day some later pass happens to run. Re-deriving every day is the one rare case: the
+-- device's time zone moved.
 
--- 0.5.49: the quota ranking pass materialises the ranks here before writing them to the rows, so
--- the write-back is an index seek on `id` instead of a re-run of the whole ranking for every row
--- (see `updateQuotaRanks`). The table is declared so the compiler knows it and stays empty between
--- passes: the pass deletes its rows at both ends. It lives in the temp schema, so it is never part
--- of the app's database file.
-CREATE TEMP TABLE quota_ranks(
-  id TEXT NOT NULL PRIMARY KEY,
-  rank INTEGER NOT NULL
+-- The day backfill. Rows written before 0.5.51 have no day yet; they are read in id order, a batch
+-- at a time, so a backfill killed halfway resumes where it stopped, and every row it has not
+-- reached yet keeps the default `quota_hidden = 0` — visible, never hidden by an unfinished pass.
+quotaDayBackfillCandidates:
+SELECT id, published_at, fetched_at
+FROM articles
+WHERE quota_day IS NULL
+  AND id > :afterID
+ORDER BY id
+LIMIT :limit;
+
+setQuotaDays:
+UPDATE articles SET quota_day = :quotaDay WHERE id IN :articleIDs;
+
+-- Every row that has a publication date, in id order: the source for re-deriving the days when the
+-- device's time zone moves.
+quotaDaySources:
+SELECT id, published_at
+FROM articles
+WHERE published_at IS NOT NULL
+  AND id > :afterID
+ORDER BY id
+LIMIT :limit;
+
+-- One bucket: a channel on one local day. rank = 1 + the number of unstarred articles of the same
+-- bucket that are newer, and the quota hides everything past N. Undated articles sort last inside
+-- their own day (COALESCE 0), the same place the index order (published_at DESC, id DESC) puts
+-- them. A channel without a quota, and a starred article, are never hidden.
+recomputeQuotaBucket:
+UPDATE articles
+SET quota_hidden = CASE
+  WHEN :dailyQuota <= 0 THEN 0
+  WHEN COALESCE((SELECT article_statuses.starred FROM article_statuses
+                 WHERE article_statuses.article_id = articles.id), 0) = 1 THEN 0
+  WHEN (SELECT COUNT(*)
+        FROM articles AS newer
+        LEFT JOIN article_statuses AS newer_status ON newer_status.article_id = newer.id
+        WHERE newer.feed_id = articles.feed_id
+          AND newer.quota_day = articles.quota_day
+          AND newer.id <> articles.id
+          AND COALESCE(newer_status.starred, 0) = 0
+          AND (COALESCE(newer.published_at, 0) > COALESCE(articles.published_at, 0)
+               OR (COALESCE(newer.published_at, 0) = COALESCE(articles.published_at, 0)
+                   AND newer.id > articles.id))) >= :dailyQuota
+  THEN 1
+  ELSE 0
+END
+WHERE articles.feed_id = :feedID
+  AND articles.quota_day = :quotaDay;
+
+-- The buckets an article belongs to: what a star change has to recompute.
+quotaBucketsForArticles:
+SELECT DISTINCT feed_id, quota_day
+FROM articles
+WHERE id IN :articleIDs
+  AND quota_day IS NOT NULL;
+
+-- The buckets of one channel: what a quota change has to recompute.
+quotaDaysForFeed:
+SELECT DISTINCT quota_day
+FROM articles
+WHERE feed_id = :feedID
+  AND quota_day IS NOT NULL;
+
+-- A channel lost its quota: nothing of it may stay hidden.
+clearQuotaHiddenForFeed:
+UPDATE articles SET quota_hidden = 0 WHERE feed_id = :feedID AND quota_hidden <> 0;
+
+-- The whole database in one pass: the tail of the day backfill, a time zone change, and the manual
+-- "recompute". Every day is ranked with one window function and the rows that changed are the only
+-- ones written, so a pass that moves nothing costs no writes. Articles with no day yet are left
+-- alone: they stay visible until the backfill reaches them.
+recomputeAllQuotaBuckets {
+  CREATE TEMP TABLE IF NOT EXISTS quota_hidden_ids(id TEXT NOT NULL PRIMARY KEY);
+  DELETE FROM quota_hidden_ids;
+  INSERT INTO quota_hidden_ids(id)
+  SELECT id FROM (
+    SELECT articles.id AS id,
+           feeds.daily_quota AS quota,
+           ROW_NUMBER() OVER (
+             PARTITION BY articles.feed_id, articles.quota_day
+             ORDER BY COALESCE(articles.published_at, 0) DESC, articles.id DESC) AS rank
+    FROM articles
+    JOIN feeds ON feeds.id = articles.feed_id
+    LEFT JOIN article_statuses ON article_statuses.article_id = articles.id
+    WHERE feeds.daily_quota > 0
+      AND articles.quota_day IS NOT NULL
+      AND COALESCE(article_statuses.starred, 0) = 0
+  ) WHERE rank > quota;
+  UPDATE articles SET quota_hidden = 0
+  WHERE quota_hidden <> 0
+    AND id NOT IN (SELECT id FROM quota_hidden_ids);
+  UPDATE articles SET quota_hidden = 1
+  WHERE quota_hidden = 0
+    AND id IN (SELECT id FROM quota_hidden_ids);
+  DELETE FROM quota_hidden_ids;
+}
+
+-- The same pass for a list of channels. Both sides of the restriction are spelled out so the
+-- planner drives the pass from the articles_feed index instead of scanning every article.
+recomputeQuotaBucketsForFeeds {
+  CREATE TEMP TABLE IF NOT EXISTS quota_hidden_ids(id TEXT NOT NULL PRIMARY KEY);
+  DELETE FROM quota_hidden_ids;
+  INSERT INTO quota_hidden_ids(id)
+  SELECT id FROM (
+    SELECT articles.id AS id,
+           feeds.daily_quota AS quota,
+           ROW_NUMBER() OVER (
+             PARTITION BY articles.feed_id, articles.quota_day
+             ORDER BY COALESCE(articles.published_at, 0) DESC, articles.id DESC) AS rank
+    FROM articles
+    JOIN feeds ON feeds.id = articles.feed_id
+    LEFT JOIN article_statuses ON article_statuses.article_id = articles.id
+    WHERE feeds.daily_quota > 0
+      AND feeds.id IN :feedIDs
+      AND articles.feed_id IN :feedIDs
+      AND articles.quota_day IS NOT NULL
+      AND COALESCE(article_statuses.starred, 0) = 0
+  ) WHERE rank > quota;
+  UPDATE articles SET quota_hidden = 0
+  WHERE quota_hidden <> 0
+    AND feed_id IN :feedIDs
+    AND id NOT IN (SELECT id FROM quota_hidden_ids);
+  UPDATE articles SET quota_hidden = 1
+  WHERE quota_hidden = 0
+    AND id IN (SELECT id FROM quota_hidden_ids);
+  DELETE FROM quota_hidden_ids;
+}
+
+-- Drops every flag: only the tests need it, to compare a bucket-at-a-time pass with a whole pass.
+clearAllQuotaHidden:
+UPDATE articles SET quota_hidden = 0 WHERE quota_hidden <> 0;
+
+-- The quota columns of one channel, newest first: the order the list shows, read straight from the
+-- flag so a test does not go through the list predicate.
+quotaRowsForFeed:
+SELECT id, quota_hidden, published_at FROM articles WHERE feed_id = :feedID ORDER BY COALESCE(published_at, 0) DESC, id DESC;
+
+quotaDayFor:
+SELECT quota_day FROM articles WHERE id = :articleID;
+
+quotaHiddenFor:
+SELECT quota_hidden FROM articles WHERE id = :articleID;
+
+quotaHiddenCount:
+SELECT COUNT(*) FROM articles WHERE quota_hidden = 1;
+
+-- 0.5.51: the whole-database pass materialises the ids it hides here before writing them to the
+-- rows, the same way 0.5.49 materialised the ranks (see `recomputeAllQuotaBuckets`). The table is
+-- declared so the compiler knows it and stays empty between passes: the pass deletes its rows at
+-- both ends. It lives in the temp schema, so it is never part of the app database file.
+CREATE TEMP TABLE quota_hidden_ids(
+  id TEXT NOT NULL PRIMARY KEY
 );

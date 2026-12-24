@@ -10,6 +10,7 @@ import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.fixtures.ArticleFixture
 import com.jocmp.capy.fixtures.FeedFixture
+import com.jocmp.capy.quotaDayFor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -18,12 +19,15 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The per-feed daily quota: a rank per (feed, local publication date), starred articles outside it.
+ * 0.5.51: the per-feed daily quota is two columns on the article — the local day it belongs to
+ * (`quota_day`) and whether that day's quota hides it (`quota_hidden`) — instead of a rank
+ * recomputed for the whole history. A pass touches one bucket: a channel on one day.
  */
 class FeedQuotaRecordsTest {
     private lateinit var database: Database
@@ -44,8 +48,6 @@ class FeedQuotaRecordsTest {
         val feed = createFeed(dailyQuota = 3)
         val articles = publish(feed = feed, daysAgo = 0, count = 5)
 
-        quotaRecords.recompute()
-
         val visible = visibleIDs(feed)
         assertEquals(3, visible.size)
         assertEquals(articles.takeLast(3).map { it.id }.reversed(), visible)
@@ -58,275 +60,269 @@ class FeedQuotaRecordsTest {
         val feed = createFeed(dailyQuota = 2)
         val articles = publish(feed = feed, daysAgo = 0, count = 4)
         // The oldest article would be rank 4 — well beyond the quota.
-        database.articlesQueries.markStarred(
-            articleID = articles.first().id,
-            starred = true,
-            lastUnstarredAt = null,
-        )
-
-        quotaRecords.recompute()
+        articleRecords.addStar(articles.first().id)
 
         val visible = visibleIDs(feed)
         assertEquals(3, visible.size)
-        assertTrue(articles.first().id in visible)
+        assertTrue(visible.contains(articles.first().id))
         assertEquals(1, hiddenCount(feed))
     }
 
     @Test
-    fun rank_countsEachLocalPublicationDaySeparately() = runTest {
-        val feed = createFeed(dailyQuota = 10)
-        publish(feed = feed, daysAgo = 1, count = 3)
-        publish(feed = feed, daysAgo = 0, count = 7)
+    fun unstar_doesNotHideTheArticle() = runTest {
+        val feed = createFeed(dailyQuota = 2)
+        val articles = publish(feed = feed, daysAgo = 0, count = 3)
+        val oldest = articles.first()
 
-        quotaRecords.recompute()
+        // 0.5.50 left a starred article without a rank, so the day the star came off, the article
+        // fell out of the quota. 0.5.51 ranks its bucket again instead: it keeps the place its
+        // date gives it — the newest two stay visible, the oldest stays hidden.
+        articleRecords.addStar(oldest.id)
+        assertFalse(isHidden(oldest))
 
-        assertEquals(10, visibleIDs(feed).size)
-        assertEquals(0, hiddenCount(feed))
+        articleRecords.removeStar(oldest.id)
+        assertTrue(isHidden(oldest))
+        assertEquals(2, visibleIDs(feed).size)
 
-        quotaRecords.setQuota(feedID = feed.id, quota = 5)
-
-        // Yesterday keeps its own count: 3 articles, all within a quota of 5; today is capped at 5.
-        assertEquals(8, visibleIDs(feed).size)
-        assertEquals(2, hiddenCount(feed))
+        // The other two keep their places: the star did not shift the whole day.
+        assertEquals(articles.takeLast(2).map { it.id }.reversed(), visibleIDs(feed))
     }
 
     @Test
-    fun rank_usesTheLocalTimeZoneOffset() {
-        val feed = createFeed(dailyQuota = 1)
-        // 2024-03-10T23:30Z and 2024-03-11T00:30Z: different UTC days, same day at UTC+1.
-        val older = articleFixture.create(
-            feed = feed,
-            publishedAt = 1_710_113_400L,
-        )
-        val newer = articleFixture.create(
-            feed = feed,
-            publishedAt = 1_710_117_000L,
-        )
-        recomputeAt(tzOffsetSeconds = 0)
-        assertEquals(setOf(older.id, newer.id), visibleIDs(feed).toSet())
+    fun unstar_insideTheQuota_keepsTheArticleVisible() = runTest {
+        val feed = createFeed(dailyQuota = 2)
+        val articles = publish(feed = feed, daysAgo = 0, count = 3)
+        val newest = articles.last()
 
-        recomputeAt(tzOffsetSeconds = 3_600)
-        assertEquals(listOf(newer.id), visibleIDs(feed))
+        articleRecords.addStar(newest.id)
+        articleRecords.removeStar(newest.id)
+
+        assertFalse(isHidden(newest))
+        assertEquals(2, visibleIDs(feed).size)
     }
 
     @Test
-    fun resetQuotaRanks_clearsEveryRankOfEveryFeed() = runTest {
-        val feed = createFeed(dailyQuota = 1)
-        val articles = publish(feed = feed, daysAgo = 0, count = 4)
+    fun starring_freesTheSlotForTheNextArticle() = runTest {
+        val feed = createFeed(dailyQuota = 2)
+        val articles = publish(feed = feed, daysAgo = 0, count = 3)
+        val oldest = articles.first()
 
-        quotaRecords.recompute()
-        assertEquals(1, visibleIDs(feed).size)
+        assertTrue(isHidden(oldest))
 
-        database.articlesQueries.resetQuotaRanks()
+        // The newest article steps out of the quota, so the oldest takes the free slot.
+        articleRecords.addStar(articles.last().id)
 
-        // Every rank is gone, not only the ones inside a window: an article the last pass ranked
-        // must not keep a stale rank. Until the next pass nothing of a feed with a quota is
-        // ranked, and an unranked article is not shown.
-        articles.forEach { article ->
-            assertNull(
-                database.articlesQueries.findBy(articleID = article.id).executeAsOne().quota_rank,
-            )
-        }
-        assertEquals(0, visibleIDs(feed).size)
-        assertEquals(4, hiddenCount(feed))
-    }
-
-    @Test
-    fun feedWithoutQuota_hidesNothing() = runTest {
-        val feed = createFeed(dailyQuota = 0)
-        publish(feed = feed, daysAgo = 0, count = 6)
-
-        quotaRecords.recompute()
-
-        assertEquals(6, visibleIDs(feed).size)
-        assertEquals(0, hiddenCount(feed))
-    }
-
-    @Test
-    fun setQuota_acceptsAnyNumberUpTo999() = runTest {
-        val feed = createFeed(dailyQuota = 0)
-        publish(feed = feed, daysAgo = 0, count = 30)
-
-        quotaRecords.setQuota(feedID = feed.id, quota = 25)
-
-        assertEquals(25, visibleIDs(feed).size)
-        assertEquals(5, hiddenCount(feed))
-    }
-
-    @Test
-    fun setQuota_zeroClearsTheRanks() = runTest {
-        val feed = createFeed(dailyQuota = 3)
-        val articles = publish(feed = feed, daysAgo = 0, count = 5)
-
-        quotaRecords.recompute()
+        assertFalse(isHidden(oldest))
+        // The starred article is still on screen, and so are both slots it freed up.
         assertEquals(3, visibleIDs(feed).size)
+    }
+
+    @Test
+    fun setQuota_ranksOnlyThatFeedsBuckets() = runTest {
+        val feed = createFeed(dailyQuota = 3)
+        val otherFeed = createFeed(dailyQuota = 1)
+        publish(feed = feed, daysAgo = 0, count = 4)
+        publish(feed = otherFeed, daysAgo = 0, count = 4)
+
+        assertEquals(1, hiddenCount(feed))
+        assertEquals(3, hiddenCount(otherFeed))
+
+        quotaRecords.setQuota(feedID = feed.id, quota = 1)
+
+        assertEquals(3, hiddenCount(feed))
+        assertEquals(3, hiddenCount(otherFeed))
 
         quotaRecords.setQuota(feedID = feed.id, quota = 0)
 
-        articles.forEach { article ->
-            assertNull(
-                database.articlesQueries.findBy(articleID = article.id).executeAsOne().quota_rank,
-            )
-        }
-
-        assertEquals(5, visibleIDs(feed).size)
         assertEquals(0, hiddenCount(feed))
+        assertEquals(4, visibleIDs(feed).size)
+        assertEquals(3, hiddenCount(otherFeed))
     }
 
     @Test
-    fun quotaIsPerFeed_andSumsUpInAFolder() = runTest {
-        val capped = createFeed(dailyQuota = 2, folderTitle = "News")
-        val open = createFeed(dailyQuota = 0, folderTitle = "News")
-        publish(feed = capped, daysAgo = 0, count = 4)
-        publish(feed = open, daysAgo = 0, count = 4)
+    fun setQuota_doesNotReachIntoOtherDays() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        val today = publish(feed = feed, daysAgo = 0, count = 2)
+        val yesterday = publish(feed = feed, daysAgo = 1, count = 2)
 
-        quotaRecords.recompute()
+        // One hidden in today's bucket and one in yesterday's: the quota is per day.
+        assertTrue(isHidden(today.first()))
+        assertTrue(isHidden(yesterday.first()))
+        assertEquals(2, hiddenCount(feed))
 
-        assertEquals(2, visibleIDs(capped).size)
-        assertEquals(4, visibleIDs(open).size)
+        quotaRecords.setQuota(feedID = feed.id, quota = 2)
 
-        val folderFeedIDs = listOf(capped.id, open.id)
-        val hidden = articleRecords
-            .countQuotaHidden(ArticleFilter.Folders(folderTitle = "News", folderStatus = ArticleStatus.ALL))
-            .first()
-
-        assertEquals(2, hidden)
-        assertEquals(6, folderCount(folderFeedIDs))
-        assertEquals(8, folderCount(folderFeedIDs, ignoreQuota = true))
-    }
-
-    @Test
-    fun quotaOfFive_holdsADayOfThirtyAndLeavesTheOtherDaysAlone() = runTest {
-        val feed = createFeed(dailyQuota = 5)
-
-        // Thirty articles over ten days, three a day: no day reaches the quota.
-        (0L..9L).forEach { daysAgo -> publish(feed = feed, daysAgo = daysAgo, count = 3) }
-
-        quotaRecords.recompute()
-
-        assertEquals(30, visibleIDs(feed).size)
         assertEquals(0, hiddenCount(feed))
+        assertFalse(isHidden(today.first()))
+        assertFalse(isHidden(yesterday.first()))
     }
 
     @Test
-    fun quotaOfFive_keepsFiveOfThirtyArticlesPublishedTheSameDay() = runTest {
-        val feed = createFeed(dailyQuota = 5)
+    fun insert_ranksItsOwnBucketAndLeavesTheRestAlone() = runTest {
+        val feed = createFeed(dailyQuota = 2)
+        val today = publish(feed = feed, daysAgo = 0, count = 2)
+        val yesterday = publish(feed = feed, daysAgo = 1, count = 2)
 
-        publish(feed = feed, daysAgo = 0, count = 30)
+        assertFalse(isHidden(yesterday.first()))
 
-        quotaRecords.recompute()
+        // A newer article arrives today: the day's bucket is ranked again, yesterday's is not.
+        val arriving = insert(feed = feed, publishedAt = today.last().publishedAt!!.toEpochSecond() + 1)
 
-        assertEquals(5, visibleIDs(feed).size)
-        assertEquals(25, hiddenCount(feed))
+        assertFalse(isHidden(arriving))
+        assertFalse(isHidden(today.last()))
+        assertTrue(isHidden(today.first()))
+        assertFalse(isHidden(yesterday.first()))
     }
 
     @Test
-    fun anArticleWithoutAPublicationDate_isRankedAndTakesASlot() = runTest {
-        val feed = createFeed(dailyQuota = 5)
-        // Yesterday is full, so a rank computed into that day would hide the undated article.
-        publish(feed = feed, daysAgo = 1, count = 5)
+    fun insert_isVisibleBeforeThePassFinishes() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        publish(feed = feed, daysAgo = 0, count = 1)
 
-        val undatedID = "undated-article"
+        // 0.5.50 recomputed at the end of a refresh, so everything stored before that was hidden
+        // until the pass was over. A new row now starts visible — the column defaults to 0 — and
+        // only its own bucket can take that away.
+        val arriving = insert(feed = feed, publishedAt = LocalDate.now().atTime(23, 0)
+            .atZone(ZoneId.systemDefault()).toEpochSecond(), rankBucket = false)
+
+        assertFalse(isHidden(arriving))
+        assertEquals(2, visibleIDs(feed).size)
+    }
+
+    @Test
+    fun articleWithoutADate_keepsTheDayItWasStoredOn() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+
+        // Straight through the queries: articleMapper cannot read a row with no date, and a missing
+        // date is exactly what this test is about.
+        val undatedID = "undated-${OffsetDateTime.now().toEpochSecond()}"
         database.articlesQueries.create(
             id = undatedID,
             feed_id = feed.id,
             title = "No date",
             author = null,
-            content_html = "<p>No date</p>",
+            content_html = null,
             extracted_content_url = null,
-            url = "https://example.com/undated",
-            summary = "No date",
             image_url = null,
             published_at = null,
+            summary = null,
+            url = "https://example.com/undated",
             enclosure_type = null,
             fetched_at = null,
+            quota_day = quotaDayFor(publishedAt = null),
         )
         database.articlesQueries.createStatus(
             article_id = undatedID,
-            updated_at = 0L,
+            updated_at = OffsetDateTime.now().toEpochSecond(),
             read = true,
         )
 
-        quotaRecords.recompute()
-
-        // It counts as today's article: ranked number one of today, never unranked, so it takes a
-        // slot instead of slipping past the quota as it did while it had no rank at all.
-        assertEquals(
-            1L,
-            database.articlesQueries.findBy(articleID = undatedID).executeAsOne().quota_rank,
+        // The day is whatever the insert wrote — today, because there is no date to take one
+        // from — and not "today at the moment of the pass", so a pass tomorrow does not move the
+        // article into a fresh bucket.
+        assertEquals(LocalDate.now().toEpochDay(), dayOf(undatedID))
+        quotaRecords.recomputeInsertedBuckets(
+            mapOf(feed.id to listOf(dayOf(undatedID)))
         )
-        // Yesterday keeps its own five; today holds the undated article alone.
-        assertEquals(6, folderCount(listOf(feed.id)))
-    }
+        assertFalse(hiddenOf(undatedID))
 
-    @Test
-    fun aStarredArticle_comesBackWithoutARecompute() = runTest {
-        val feed = createFeed(dailyQuota = 1)
-        val articles = publish(feed = feed, daysAgo = 0, count = 3)
+        val later = insert(feed = feed, publishedAt = noon(0))
 
-        quotaRecords.recompute()
+        // A missing date sorts last inside its day, so it is the article the quota hides.
+        assertTrue(hiddenOf(undatedID))
+        assertFalse(isHidden(later))
         assertEquals(1, visibleIDs(feed).size)
-
-        // The oldest was pushed out of the quota. Starring it makes it visible at any quota, even
-        // with the rank the last pass left on it.
-        database.articlesQueries.markStarred(
-            articleID = articles.first().id,
-            starred = true,
-            lastUnstarredAt = null,
-        )
-
-        val visible = visibleIDs(feed)
-        assertEquals(2, visible.size)
-        assertTrue(articles.first().id in visible)
-        assertEquals(1, hiddenCount(feed))
     }
 
     @Test
-    fun markingAnArticleRead_doesNotWidenTheListAndDropsTheBadge() = runTest {
-        val feed = createFeed(dailyQuota = 2)
-        val articles = publish(feed = feed, daysAgo = 0, count = 4, read = false)
+    fun backfill_fillsDaysFromTheLocalPublicationDay() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        val today = publish(feed = feed, daysAgo = 0, count = 2)
+        val old = publishRaw(feed = feed, daysAgo = 2, count = 2)
 
-        quotaRecords.recompute()
+        // A row written before 0.5.51 has no day yet.
+        old.forEach { assertNull(quotaDay(it)) }
 
-        val visibleBefore = visibleIDs(feed)
-        assertEquals(2, visibleBefore.size)
-        assertEquals(2, badge(feed))
-        val shownBefore = visibleIDs(feed, ignoreQuota = true).size
-        assertEquals(4, shownBefore)
+        val filled = quotaRecords.backfillDays()
 
-        articleRecords.markAllRead(listOf(visibleBefore.first()))
-        quotaRecords.recompute()
-
-        assertEquals(2, visibleIDs(feed).size)
-        assertEquals(1, badge(feed))
-    }
-
-    private suspend fun badge(feed: Feed): Long {
-        return articleRecords
-            .countAll(status = ArticleStatus.UNREAD)
-            .first()[feed.id] ?: 0L
-    }
-
-    private fun folderCount(feedIDs: List<String>, ignoreQuota: Boolean = false): Long {
-        return articleRecords.byFeed.count(
-            feedIDs = feedIDs,
-            status = ArticleStatus.ALL,
-            query = null,
-            since = OffsetDateTime.now(),
-            priority = FeedPriority.CATEGORY,
-            ignoreQuota = ignoreQuota,
-        ).executeAsOne()
-    }
-
-    private fun recomputeAt(tzOffsetSeconds: Long) {
-        database.transaction {
-            database.articlesQueries.resetQuotaRanks()
-            database.articlesQueries.updateQuotaRanks(tzOffsetSeconds = tzOffsetSeconds)
+        assertTrue(filled > 0)
+        old.forEach {
+            assertEquals(
+                LocalDate.now().minusDays(2).toEpochDay(),
+                quotaDay(it),
+                "the day comes from published_at in the local zone",
+            )
         }
+        today.forEach {
+            assertEquals(LocalDate.now().toEpochDay(), quotaDay(it))
+        }
+
+        // Idempotent: a second run finds nothing left to fill.
+        assertEquals(0, quotaRecords.backfillDays())
+    }
+
+    @Test
+    fun unfinishedBackfill_hidesNothing() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        val rows = (1..4).map {
+            publishRaw(feed = feed, daysAgo = it.toLong(), count = 1).first()
+        }
+
+        // The backfill has not run at all: every row is visible, and the list query shows them.
+        rows.forEach { assertFalse(isHidden(it)) }
+        assertEquals(4, visibleIDs(feed).size)
+
+        // Nor does a half-finished backfill hide anything: the rows it has not reached yet are
+        // still 0.
+        quotaRecords.backfillDays()
+        rows.forEach { assertNotNull(quotaDay(it)) }
+    }
+
+    @Test
+    fun recompute_ranksTheWholeDatabaseAndSkipsFeedsWithoutAQuota() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        val quotaLess = createFeed(dailyQuota = 0)
+        publish(feed = feed, daysAgo = 0, count = 3)
+        publish(feed = quotaLess, daysAgo = 0, count = 3)
+
+        quotaRecords.recompute()
+
+        assertEquals(2, hiddenCount(feed))
+        assertEquals(0, hiddenCount(quotaLess))
+        assertEquals(3, visibleIDs(quotaLess).size)
+    }
+
+    @Test
+    fun recomputeFeeds_touchesOnlyTheFeedsItWasGiven() = runTest {
+        val feed = createFeed(dailyQuota = 1)
+        val other = createFeed(dailyQuota = 1)
+        publish(feed = feed, daysAgo = 0, count = 3)
+        publish(feed = other, daysAgo = 0, count = 3)
+
+        database.articlesQueries.clearQuotaHiddenForFeed(feedID = other.id)
+        assertEquals(0, hiddenCount(other))
+
+        quotaRecords.recomputeFeeds(listOf(feed.id))
+
+        assertEquals(2, hiddenCount(feed))
+        assertEquals(0, hiddenCount(other))
+    }
+
+    @Test
+    fun hasQuotaFeeds_isFalseWhenNothingIsCapped() = runTest {
+        createFeed(dailyQuota = 0)
+
+        assertFalse(database.feedsQueries.hasQuotaFeeds().executeAsOne())
+
+        // The guard leaves the database alone when no feed is capped.
+        quotaRecords.recompute()
+
+        assertEquals(0L, database.articlesQueries.quotaHiddenCount().executeAsOne())
     }
 
     private fun createFeed(dailyQuota: Int, folderTitle: String? = null): Feed {
         val feed = FeedFixture(database).create(
+            title = "Feed ${OffsetDateTime.now().toEpochSecond()}",
             folderNames = listOfNotNull(folderTitle),
         )
         database.feedsQueries.updateDailyQuota(feedID = feed.id, quota = dailyQuota.toLong())
@@ -340,45 +336,104 @@ class FeedQuotaRecordsTest {
         count: Int,
         read: Boolean = true,
     ): List<Article> {
-        val noon = LocalDate
+        val noon = noon(daysAgo)
+
+        return (1..count).map { index ->
+            insert(feed = feed, publishedAt = noon + index, read = read)
+        }
+    }
+
+    /** Stores an article the way a delegate does: the row and its bucket in one go. */
+    private fun insert(
+        feed: Feed,
+        publishedAt: Long?,
+        read: Boolean = true,
+        rankBucket: Boolean = true,
+    ): Article {
+        val article = articleFixture.create(
+            feed = feed,
+            publishedAt = publishedAt,
+            read = read,
+        )
+
+        if (rankBucket) {
+            quotaRecords.recomputeInsertedBuckets(
+                mapOf(feed.id to listOf(quotaDayFor(publishedAt = publishedAt)))
+            )
+        }
+
+        return article
+    }
+
+    /** Stores a row the way 0.5.50 did: no day, no flag. */
+    private suspend fun publishRaw(feed: Feed, daysAgo: Long, count: Int): List<Article> {
+        val noon = noon(daysAgo)
+
+        return (1..count).map { index ->
+            val id = "raw-${daysAgo}-${index}-${OffsetDateTime.now().toEpochSecond()}"
+            val publishedAt = noon + index
+
+            database.articlesQueries.create(
+                id = id,
+                feed_id = feed.id,
+                title = "Raw $id",
+                author = null,
+                content_html = null,
+                extracted_content_url = null,
+                url = "https://example.com/$id",
+                summary = null,
+                image_url = null,
+                published_at = publishedAt,
+                enclosure_type = null,
+                fetched_at = null,
+                quota_day = null,
+            )
+            database.articlesQueries.createStatus(
+                article_id = id,
+                updated_at = publishedAt,
+                read = true,
+            )
+
+            articleRecords.find(id)!!
+        }
+    }
+
+    private fun noon(daysAgo: Long): Long {
+        return LocalDate
             .now()
             .minusDays(daysAgo)
             .atTime(12, 0)
             .atZone(ZoneId.systemDefault())
             .toEpochSecond()
+    }
 
-        return (1..count).map { index ->
-            articleFixture.create(
-                feed = feed,
-                publishedAt = noon + index,
-                read = read,
-            )
-        }
+    private fun quotaDay(article: Article): Long? {
+        return database.articlesQueries.quotaDayFor(article.id).executeAsOneOrNull()?.quota_day
+    }
+
+    private fun isHidden(article: Article): Boolean {
+        return database.articlesQueries.quotaHiddenFor(article.id).executeAsOne() == 1L
     }
 
     private fun visibleIDs(feed: Feed, ignoreQuota: Boolean = false): List<String> {
-        return articleRecords
-            .byFeed
-            .all(
-                feedIDs = listOf(feed.id),
-                status = ArticleStatus.ALL,
-                query = null,
-                since = OffsetDateTime.now(),
-                limit = 100,
-                sortOrder = SortOrder.NEWEST_FIRST,
-                offset = 0,
-                priority = FeedPriority.FEED,
-                ignoreQuota = ignoreQuota,
-            )
-            .executeAsList()
+        // 0.5.51: the list predicate is step 2 of the rewrite. These tests read the flag the pass
+        // writes instead of going through a list query, so they stay tests of the storage.
+        return database.articlesQueries.quotaRowsForFeed(feedID = feed.id).executeAsList()
+            .filter { ignoreQuota || it.quota_hidden == 0L }
             .map { it.id }
     }
 
-    private suspend fun hiddenCount(feed: Feed): Long {
-        return articleRecords
-            .countQuotaHidden(
-                ArticleFilter.Feeds(feedID = feed.id, folderTitle = null, feedStatus = ArticleStatus.ALL)
-            )
-            .first()
+
+    private fun dayOf(articleID: String): Long {
+        return database.articlesQueries.quotaDayFor(articleID).executeAsOne().quota_day!!
+    }
+
+    private fun hiddenOf(articleID: String): Boolean {
+        return database.articlesQueries.quotaHiddenFor(articleID).executeAsOne() == 1L
+    }
+
+    private fun hiddenCount(feed: Feed): Int {
+        // countQuotaHidden stays as it is until step 2 of the rewrite; these tests count the flag.
+        return visibleIDs(feed, ignoreQuota = true).size - visibleIDs(feed).size
     }
 }

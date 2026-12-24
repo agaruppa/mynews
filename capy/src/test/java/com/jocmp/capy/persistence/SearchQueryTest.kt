@@ -7,6 +7,7 @@ import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.common.TimeHelpers.nowUTC
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.fixtures.FeedFixture
+import com.jocmp.capy.quotaDayFor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -42,6 +43,7 @@ class SearchQueryTest {
             extracted_content_url = null,
             image_url = null,
             published_at = now,
+            quota_day = quotaDayFor(publishedAt = now),
             summary = summary,
             url = "https://example.com/$id",
             enclosure_type = null,

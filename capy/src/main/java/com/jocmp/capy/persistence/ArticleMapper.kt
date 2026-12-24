@@ -19,6 +19,10 @@ internal fun articleMapper(
     enclosureType: String?,
     @Suppress("UNUSED_PARAMETER") quotaRank: Long? = null,
     fetchedAt: Long? = null,
+    // 0.5.51: the quota columns the list predicate reads. The mapper does not need them — the
+    // query does — but `articles.*` brings them along.
+    @Suppress("UNUSED_PARAMETER") quotaDay: Long? = null,
+    @Suppress("UNUSED_PARAMETER") quotaHidden: Long = 0,
     feedTitle: String?,
     faviconURL: String?,
     enableStickyContent: Boolean,

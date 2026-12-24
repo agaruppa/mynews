@@ -53,6 +53,14 @@ class AccountPreferences(
     val lastRefreshedAt: Preference<Long>
         get() = store.getLong("last_refreshed_at", 0L)
 
+    /**
+     * 0.5.51: the time zone the stored quota days were derived in, as `zone id|utc offset`. The
+     * quota days only have to be re-derived when this changes, which is what makes a full
+     * re-derivation a rare event rather than a nightly one.
+     */
+    val quotaZone: Preference<String>
+        get() = store.getString("quota_zone", "")
+
     suspend fun touchLastRefreshedAt(at: ZonedDateTime = TimeHelpers.nowUTC()) {
         lastRefreshedAt.set(at.toEpochSecond())
     }

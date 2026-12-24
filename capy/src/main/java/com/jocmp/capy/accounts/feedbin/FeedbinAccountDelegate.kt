@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.feedbin
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.FeedOption
@@ -494,6 +496,11 @@ internal class FeedbinAccountDelegate(
         // `journalCurrentBatch`).
         val fetchedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli()
 
+        // 0.5.51: the quota buckets this batch lands in — the channel and the local day of
+        // each article it stores — are ranked inside this same transaction, so a new
+        // article is visible the moment it is stored.
+        val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
         database.transactionWithErrorHandling {
             entries.forEach { entry ->
                 val updated = TimeHelpers.nowUTC()
@@ -515,9 +522,13 @@ internal class FeedbinAccountDelegate(
                 val enclosure = entry.enclosure
                 val enclosureType = enclosure?.enclosure_type
 
+                val feedID = entry.feed_id.toString()
+                val quotaDay = quotaDayFor(publishedAt = publishedAt)
+                quotaBuckets.getOrPut(feedID) { mutableSetOf() }.add(quotaDay)
+
                 database.articlesQueries.create(
                     id = articleID,
-                    feed_id = entry.feed_id.toString(),
+                    feed_id = feedID,
                     title = entry.title?.stripTitleMarkup(),
                     author = entry.author,
                     content_html = entry.content,
@@ -528,6 +539,7 @@ internal class FeedbinAccountDelegate(
                     published_at = publishedAt,
                     fetched_at = fetchedAtMillis,
                     enclosure_type = enclosureType,
+                    quota_day = quotaDay,
                 )
 
                 articleRecords.createStatus(
@@ -553,6 +565,8 @@ internal class FeedbinAccountDelegate(
                     )
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

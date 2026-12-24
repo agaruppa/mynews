@@ -6,6 +6,7 @@ import com.jocmp.capy.ArticleStatus
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.ArticleRecords
+import com.jocmp.capy.quotaDayFor
 import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -129,9 +130,9 @@ class ArchiveQuotaTest {
         passMarks = records.refreshPassMarks(),
     ).map { it.id }
 
+    /** 0.5.51: the whole-database quota pass, the same statement a backfill ends with. */
     private fun rankByQuota() {
-        database.articlesQueries.resetQuotaRanks()
-        database.articlesQueries.updateQuotaRanks(tzOffsetSeconds = 0)
+        database.articlesQueries.recomputeAllQuotaBuckets()
     }
 
     private fun addArticle(
@@ -152,6 +153,7 @@ class ArchiveQuotaTest {
                 summary = "Excerpt of $id",
                 image_url = null,
                 published_at = publishedAtMillis / 1000,
+                quota_day = quotaDayFor(publishedAt = publishedAtMillis / 1000),
                 enclosure_type = null,
                 fetched_at = fetchedAtMillis,
             )
