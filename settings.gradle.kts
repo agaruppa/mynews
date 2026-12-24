@@ -20,7 +20,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Capy Reader"
+rootProject.name = "My News"
 include(":app")
 include(":feedbinclient")
 include(":feedfinder")

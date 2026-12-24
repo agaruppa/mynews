@@ -14,7 +14,7 @@ class UserAgentInterceptor(private val userAgent: String = USER_AGENT) : Interce
     }
 
     companion object {
-        const val USER_AGENT = "CapyReader (RSS Reader; https://capyreader.com/)"
+        const val USER_AGENT = "MyNews (RSS Reader; https://github.com/agaruppa/mynews)"
     }
 }
 

@@ -6,23 +6,23 @@ import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.ArticleStatus
 
 /**
- * Parses a `capy://` deep link into a synthetic Nav3 back stack.
+ * Parses a `mynews://` deep link into a synthetic Nav3 back stack.
  *
  * The article id is the resource, so it's a path segment (percent-encoded by the caller, since
  * article ids are URLs; [Uri] decodes it back). The feed is optional context as a query param.
  *
- * - `capy://article/<articleID>` (optionally `?feedID=<feedID>`) → list + the article reader.
+ * - `mynews://article/<articleID>` (optionally `?feedID=<feedID>`) → list + the article reader.
  *   With `feedID` the list is that feed; without it, the All list.
- * - `capy://articles` → the All list.
- * - `capy://articles/unread` → the Unread list.
+ * - `mynews://articles` → the All list.
+ * - `mynews://articles/unread` → the Unread list.
  *
  * Returns `null` for anything we don't recognize, so the caller can fall back to its default.
  */
 object DeepLink {
-    const val SCHEME = "capy"
+    const val SCHEME = "mynews"
 
     /**
-     * `capy://article/<articleID>` (optionally `?feedID=`). The article id is a path segment, so
+     * `mynews://article/<articleID>` (optionally `?feedID=`). The article id is a path segment, so
      * [Uri.Builder.appendPath] percent-encodes it (article ids are URLs).
      */
     fun articleUri(articleID: String, feedID: String? = null): Uri =
@@ -33,7 +33,7 @@ object DeepLink {
             .apply { if (!feedID.isNullOrBlank()) appendQueryParameter("feedID", feedID) }
             .build()
 
-    /** `capy://articles` (All) or `capy://articles/unread` (Unread). */
+    /** `mynews://articles` (All) or `mynews://articles/unread` (Unread). */
     fun articlesUri(status: ArticleStatus): Uri =
         Uri.Builder()
             .scheme(SCHEME)

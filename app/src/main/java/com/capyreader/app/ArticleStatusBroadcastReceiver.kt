@@ -46,7 +46,7 @@ class ArticleStatusBroadcastReceiver : BroadcastReceiver(), KoinComponent {
     }
 
     companion object {
-        const val ACTION_DISMISS_NOTIFICATION = "com.capyreader.app.ACTION_DISMISS_NOTIFICATION"
+        const val ACTION_DISMISS_NOTIFICATION = "com.agaruppa.mynews.ACTION_DISMISS_NOTIFICATION"
 
         const val ACTION_MARK_AS_READ = "com.capyreader.app.MARK_AS_READ"
 
