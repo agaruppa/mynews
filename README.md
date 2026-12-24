@@ -17,6 +17,12 @@ English | [Русский](README.ru.md)
   <img src="https://img.shields.io/badge/Android-11%2B-3DDC84" alt="Android 11+" />
 </p>
 
+> **Not in the official F-Droid store**
+>
+> These apps are free and non-commercial — I only wanted to share them. They are not in the official F-Droid catalog: it requires at least six months of public development, and I'm not playing that game. I will not submit them again. They are distributed only from my repository: install from there if you want them, or just move on.
+>
+> Add the repository: https://agaruppa.github.io/fdroid/
+
 An Android RSS reader built for **magazine-style reading**: articles are shown as large illustrated cards with generous spacing and typography, and the reader page is laid out like a magazine page rather than a plain list of headlines.
 
 My News is a fork of [Capy Reader](https://github.com/jocmp/capyreader), modified for a single purpose — to make daily reading feel like flipping through a magazine.
