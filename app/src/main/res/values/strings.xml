@@ -685,4 +685,21 @@
     <string name="backup_import_confirm_body">Settings in the file: %1$d. Keys: %2$s. The current settings will be replaced.</string>
     <string name="backup_import_keys_none">none</string>
     <string name="backup_import_keys_ai">translator and chat model key</string>
+
+    <!-- 0.5.58: Settings -> Article cleanup (the opened article only) -->
+    <string name="settings_panel_cleanup_title">Article cleanup</string>
+    <string name="settings_cleanup_title">Clean up articles</string>
+    <string name="settings_cleanup_summary">Removes adverts and clutter from the article you opened. Nothing is downloaded or translated in the background.</string>
+    <string name="settings_cleanup_what_title">What to remove</string>
+    <string name="settings_cleanup_share_title">Share buttons</string>
+    <string name="settings_cleanup_share_summary">The share row and social links under an article</string>
+    <string name="settings_cleanup_subscribe_title">Subscriptions and promo</string>
+    <string name="settings_cleanup_subscribe_summary">“Subscribe to our channel”, newsletters, donation appeals, promo boxes</string>
+    <string name="settings_cleanup_related_title">Read also</string>
+    <string name="settings_cleanup_related_summary">Related and recommended links, “more from” teasers</string>
+    <string name="settings_cleanup_navigation_title">Navigation and cookie banners</string>
+    <string name="settings_cleanup_navigation_summary">Menus, breadcrumbs, pagination, cookie and consent bars</string>
+    <string name="settings_cleanup_short_blocks_title">Short blocks</string>
+    <string name="settings_cleanup_short_blocks_summary">A stub of a block with no paragraph, link or picture in it</string>
+    <string name="settings_cleanup_footnote">The clean-up runs only for the article you open, in one pass with its translation. Headlines, headings and the first paragraphs are never touched.</string>
 </resources>

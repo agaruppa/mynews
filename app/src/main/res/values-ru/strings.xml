@@ -692,4 +692,21 @@
     <string name="backup_import_confirm_body">Настроек в файле: %1$d. Ключи: %2$s. Текущие настройки будут заменены.</string>
     <string name="backup_import_keys_none">нет</string>
     <string name="backup_import_keys_ai">ключ переводчика и чат-модели</string>
+
+    <!-- 0.5.58: Settings -> Article cleanup (the opened article only) -->
+    <string name="settings_panel_cleanup_title">Очистка статей</string>
+    <string name="settings_cleanup_title">Очищать статьи</string>
+    <string name="settings_cleanup_summary">Убирает рекламу и прочий мусор из открытой статьи. В фоне ничего не скачивается и не переводится.</string>
+    <string name="settings_cleanup_what_title">Что убирать</string>
+    <string name="settings_cleanup_share_title">Поделиться</string>
+    <string name="settings_cleanup_share_summary">Кнопки «Поделиться» и ссылки на соцсети под статьёй</string>
+    <string name="settings_cleanup_subscribe_title">Подписки и промо</string>
+    <string name="settings_cleanup_subscribe_summary">«Подпишитесь на канал», рассылки, сборы, промо-блоки</string>
+    <string name="settings_cleanup_related_title">Читайте также</string>
+    <string name="settings_cleanup_related_summary">Похожие материалы и подборки «читайте также»</string>
+    <string name="settings_cleanup_navigation_title">Навигация и cookie-баннеры</string>
+    <string name="settings_cleanup_navigation_summary">Меню, хлебные крошки, постраничная навигация, баннеры cookie и согласий</string>
+    <string name="settings_cleanup_short_blocks_title">Короткие блоки</string>
+    <string name="settings_cleanup_short_blocks_summary">Короткая врезка без абзаца, ссылки и картинки</string>
+    <string name="settings_cleanup_footnote">Очистка идёт только для открытой статьи, одним проходом вместе с переводом. Заголовки, подзаголовки и первые абзацы не трогаются.</string>
 </resources>

@@ -190,6 +190,8 @@ object SettingsRegistry {
             SettingsPanel.Backup,
             SettingsPanel.Notifications,
             SettingsPanel.Language,
+            // 0.5.58: the clean-up panel draws its own rows; the registry has nothing to add.
+            SettingsPanel.Cleanup,
             SettingsPanel.About,
             SettingsPanel.Maintenance,
             SettingsPanel.Folders,

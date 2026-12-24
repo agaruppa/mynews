@@ -353,7 +353,7 @@ class GoogleGtxEngine(
         }
 
     private suspend fun translateArticle(request: TranslationRequest): TranslationResult {
-        val segments = HtmlSegments.parse(html = request.html.stripAds(), title = request.title)
+        val segments = HtmlSegments.parse(html = request.html.stripAds(request.cleanup), title = request.title)
         val total = segments.segments.size
 
         val hashes = segments.segments.associateWith { fragmentHash(it.html) }

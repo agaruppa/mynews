@@ -54,6 +54,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -329,6 +330,87 @@ class ArticleViewModelTranslationTest {
         }
 
         assertEquals(Article.FullContentState.ERROR, viewModel.article?.fullContent)
+        coVerify(exactly = 1) { llmClient.chat(any(), any(), any()) }
+    }
+
+    @Test
+    fun `the clean-up switches shape the text the translator is asked about`() {
+        keyStorage.save("sk-test-abcd")
+        configureProvider()
+        appPreferences.translationWhen.set(TranslationWhen.ON_OPEN)
+        appPreferences.cleanupRelated.set(false)
+
+        val prompts = slot<List<LlmMessage>>()
+
+        coEvery { account.fetchFullContent(any()) } returns Result.success(
+            "<p>$FULL_BODY</p><p>Second paragraph of the article body, long enough for the clean-up to have a budget.</p>" +
+                "<div class=\"related-articles\"><a href=\"/more\">Read also: another story</a></div>"
+        )
+        coEvery { llmClient.chat(any(), capture(prompts), any()) } returns translationOf(
+            HtmlSegments.TITLE_INDEX to TRANSLATED_TITLE,
+            0 to TRANSLATED_BODY,
+            1 to TRANSLATED_BODY_TWO,
+            2 to "Другой материал",
+        )
+
+        val viewModel = buildViewModel()
+
+        viewModel.load(ARTICLE_ID)
+
+        awaitUntil { viewModel.translationState == TranslationUiState.TRANSLATED }
+
+        // The "read also" box stayed, because the owner turned that group off.
+        assertTrue(prompts.captured.last().content.contains("Read also"))
+
+        coVerify(exactly = 1) { llmClient.chat(any(), any(), any()) }
+    }
+
+    @Test
+    fun `the clean-up takes the junk out of the opened article before the translation`() {
+        keyStorage.save("sk-test-abcd")
+        configureProvider()
+        appPreferences.translationWhen.set(TranslationWhen.ON_OPEN)
+
+        val prompts = slot<List<LlmMessage>>()
+
+        coEvery { account.fetchFullContent(any()) } returns Result.success(
+            "<p>$FULL_BODY</p><p>Second paragraph of the article body, long enough for the clean-up to have a budget.</p>" +
+                "<div class=\"related-articles\"><a href=\"/more\">Read also: another story</a></div>"
+        )
+        coEvery { llmClient.chat(any(), capture(prompts), any()) } returns translationOf(
+            HtmlSegments.TITLE_INDEX to TRANSLATED_TITLE,
+            0 to TRANSLATED_BODY,
+            1 to TRANSLATED_BODY_TWO,
+        )
+
+        val viewModel = buildViewModel()
+
+        viewModel.load(ARTICLE_ID)
+
+        awaitUntil { viewModel.translationState == TranslationUiState.TRANSLATED }
+
+        // Defaults are on, so the box is gone before the model sees the article.
+        assertFalse(prompts.captured.last().content.contains("Read also"))
+        assertTrue(prompts.captured.last().content.contains(FULL_BODY))
+    }
+
+    @Test
+    fun `the full text and the translation belong to the opened article alone`() {
+        keyStorage.save("sk-test-abcd")
+        configureProvider()
+        appPreferences.translationWhen.set(TranslationWhen.ON_OPEN)
+
+        coEvery { account.findArticle(OTHER_ID) } returns otherArticle()
+
+        val viewModel = buildViewModel()
+
+        viewModel.load(ARTICLE_ID)
+        awaitUntil { viewModel.translationState == TranslationUiState.TRANSLATED }
+
+        Thread.sleep(WAIT_STEP_MS)
+
+        coVerify(exactly = 1) { account.fetchFullContent(match { it.id == ARTICLE_ID }) }
+        coVerify(exactly = 0) { account.fetchFullContent(match { it.id == OTHER_ID }) }
         coVerify(exactly = 1) { llmClient.chat(any(), any(), any()) }
     }
 

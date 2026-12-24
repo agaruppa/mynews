@@ -8,7 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
-## [0.5.58] - 2026-12-24 — delete all subscriptions in one tap
+## [0.5.58] - 2026-12-24 — the opened article comes in clean, and the subscriptions go in one tap
+
+Two changes land together: the opened article is cleaned before it is shown and translated, and the
+subscriptions can be dropped without removing the account.
+
+### Delete all subscriptions in one tap
 
 Starting over used to mean removing the account, and that took the settings and the two keys with
 it. There was no way to drop just the subscriptions.
@@ -24,6 +29,31 @@ it. There was no way to drop just the subscriptions.
   deleted feeds remain. Saved pages (`read_later` feeds) are kept.
 - The empty feed list drives the onboarding screen of the article list on its own, so the reader
   lands there after going back — no restart.
+
+### The opened article comes in clean
+
+The owner asked for the article he opened to arrive in full, clean and translated — and for
+nothing to be fetched or translated behind his back. The clean-up is now one pass in front of the
+reader and the translator, and it has its own panel in the settings.
+
+- Settings -> **Article cleanup** (`SettingsPanel.Cleanup`, third item, next to Language and
+  Backup; icon `CleaningServices`): the switch "Clean up articles" (on by default), five checkboxes
+  of what it may take out — Share buttons, Subscriptions and promo, Read also, Navigation and
+  cookie banners, Short blocks — and a note that the clean-up runs for the opened article only.
+  The keys are ordinary preferences, so the encrypted backup carries them without a line of code.
+- `AdStrip.stripAds(CleanupOptions)`: besides the exact ad markers there are now four groups of
+  class/id words (share / subscribe / related / navigation+cookie) and a "short block" rule — a
+  `div`/`section`/`aside` with a stub of text and no paragraph, link, picture or heading. Guards:
+  headlines and h1-h3 are never touched, everything up to the second paragraph of the article is
+  kept, and if the rules together would take more than 30 % of the article's text, none of them is
+  applied.
+- The same options go into the translation request, so the reader, the coordinator and every
+  engine cut the body the same way. The system prompt of the translation now demands that adverts,
+  promo, share rows, "read also", subscriptions, menus and cookie banners are dropped and never
+  translated: what comes back is the clean text in the target language.
+- No mass download and no mass translation: the full text and the translation still belong to the
+  opened article alone (`loadFullContent = sticky || translationEnabled`, the background passes
+  stay off by default).
 
 ## [0.5.57] - 2026-12-24 — the notes rows stop drawing over each other
 

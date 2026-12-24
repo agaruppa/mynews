@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -35,6 +36,15 @@ sealed class SettingsPanel(@StringRes val title: Int) {
     @Parcelize
     data object Language : SettingsPanel(title = R.string.settings_panel_language_title), Parcelable {
         override fun icon() = Icons.Rounded.Language
+    }
+
+    /**
+     * 0.5.58: Settings → «Очистка статей», next to Language and Backup. What the clean-up of the
+     * opened article may take out; nothing here starts a pass over the feeds.
+     */
+    @Parcelize
+    data object Cleanup : SettingsPanel(title = R.string.settings_panel_cleanup_title), Parcelable {
+        override fun icon() = Icons.Rounded.CleaningServices
     }
 
     @Parcelize
@@ -89,6 +99,7 @@ sealed class SettingsPanel(@StringRes val title: Int) {
                 Account,
                 Backup,
                 Language,
+                Cleanup,
                 ArticleList,
                 Reader,
                 Ai,
