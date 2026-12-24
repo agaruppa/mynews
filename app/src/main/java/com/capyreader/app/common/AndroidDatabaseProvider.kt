@@ -39,6 +39,27 @@ class AndroidDatabaseProvider(private val context: Context) : DatabaseProvider {
                         CapyLog.error("androiddb", e)
                     }
                 }
+
+                /**
+                 * A database newer than the build's schema must not take the app down. The default
+                 * callback throws `SQLiteException: Can't downgrade database from version N to N-1`,
+                 * which is a crash on the very first screen after an update — it happened with
+                 * 0.5.53, where an intermediate build stamped `user_version = 38` and the repository
+                 * generated 37 (see `37_ReconcileSchemaVersion.sqm`).
+                 *
+                 * The rows on disk stay as they are: SQLite reads a table that carries an extra
+                 * column fine, and the missing ones read as null. `db.version` is put back to the
+                 * version found on disk so the file keeps saying what it really is; the framework
+                 * stamps the schema version after this callback returns either way.
+                 */
+                override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    CapyLog.info(
+                        "androiddb:downgrade",
+                        mapOf("oldVersion" to oldVersion, "newVersion" to newVersion),
+                    )
+
+                    db.version = oldVersion
+                }
             }
         )
 

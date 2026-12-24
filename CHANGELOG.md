@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.54] - 2026-12-24 — launch crash after the update: the schema version is reconciled
+
+**0.5.53 is broken and must not be installed: it dies on the first screen with
+`SQLiteException: Can't downgrade database from version 38 to 37`.** 0.5.54 supersedes it.
+
+The repository carries migrations 1..36, so SQLDelight generated schema version 37. A build
+installed in between (`mynews-0.5.53-final.apk`, 2026-12-24 05:54) shipped a 37th migration that
+never landed in the repository, and stamped `user_version = 38` into the phone's
+`articles_<accountID>` database. Every later 0.5.53 install then opened a 38 database with a
+37 driver, and `AndroidSqliteDriver`'s callback throws on downgrade by default.
+
+- `37_ReconcileSchemaVersion.sqm` — a stub with no statements, so the generated schema version
+  becomes 38. A database at 37 (every other user) is upgraded with nothing to apply; a database
+  already at 38 (the phone that hit the crash) is left untouched. No DDL, no data loss.
+- `AndroidDatabaseProvider` now overrides `onDowngrade`: it logs `androiddb:downgrade` with both
+  versions and opens the database instead of throwing. A database from a future build keeps its
+  rows and only loses what this build cannot read.
+- `AndroidDatabaseProviderDowngradeTest` (3 tests) pins the three cases: 37 → 38 keeps its rows,
+  a database stamped 38 by the intermediate build opens, a database one version ahead opens
+  instead of throwing.
+
 ## [0.5.53] - 2026-12-24 — quota engine, step 3: the backing check runs once per channel
 
 The rule "an article is in the current issue when it arrived at or after its own
