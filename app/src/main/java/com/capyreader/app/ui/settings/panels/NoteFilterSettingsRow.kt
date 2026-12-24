@@ -1,5 +1,6 @@
 package com.capyreader.app.ui.settings.panels
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -44,22 +45,24 @@ fun HideShortNotesRow(preferences: AppPreferences = rememberPreferences()) {
     val hideShort by preferences.articleListOptions.hideShortNotes.asState()
     val threshold by preferences.articleListOptions.shortNoteThreshold.asState()
 
-    RowItem {
-        TextSwitch(
-            checked = hideShort,
-            onCheckedChange = { preferences.articleListOptions.hideShortNotes.set(it) },
-            title = stringResource(R.string.settings_hide_short_notes),
-            subtitle = stringResource(R.string.settings_hide_short_notes_summary),
-        )
+    Column {
+        RowItem {
+            TextSwitch(
+                checked = hideShort,
+                onCheckedChange = { preferences.articleListOptions.hideShortNotes.set(it) },
+                title = stringResource(R.string.settings_hide_short_notes),
+                subtitle = stringResource(R.string.settings_hide_short_notes_summary),
+            )
+        }
+
+        if (hideShort) {
+            PreferenceSelect(
+                selected = ShortNoteThreshold.fromLength(threshold),
+                update = { preferences.articleListOptions.shortNoteThreshold.set(it.length) },
+                options = ShortNoteThreshold.entries,
+                label = R.string.settings_short_notes_threshold,
+                optionText = { stringResource(R.string.settings_short_notes_threshold_option, it.length) },
+            )
+        }
     }
-
-    if (!hideShort) return
-
-    PreferenceSelect(
-        selected = ShortNoteThreshold.fromLength(threshold),
-        update = { preferences.articleListOptions.shortNoteThreshold.set(it.length) },
-        options = ShortNoteThreshold.entries,
-        label = R.string.settings_short_notes_threshold,
-        optionText = { stringResource(R.string.settings_short_notes_threshold_option, it.length) },
-    )
 }

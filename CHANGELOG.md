@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.57] - 2026-12-24 — the notes rows stop drawing over each other
+
+The settings screen renders every row inside a `Box` (`SettingContent.HighlightableSetting`), so a
+row composable that emits two roots gets them stacked on top of each other. The Notes section did
+exactly that: `HideShortNotesRow` returned the "Hide notes without text" switch and the "Minimum
+note length" dropdown as two siblings, and both were painted in the same spot (the switch of one
+on top of the dropdown of the other).
+
+- `NoteFilterSettingsRow.HideShortNotesRow` now wraps both rows in a `Column`; the length dropdown
+  is only composed when "Hide notes without text" is on, as before.
+
 ## [0.5.56] - 2026-12-24 — the settings and the keys in one encrypted file
 
 Clearing the app data used to take everything with it: the settings and the two keys (the translator

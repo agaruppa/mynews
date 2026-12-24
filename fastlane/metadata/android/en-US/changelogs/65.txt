@@ -1,0 +1,1 @@
+Settings -> Article list -> Notes: the two rows no longer draw on top of each other. "Hide notes without text" and "Minimum note length" are stacked as separate rows, each with its own height and switch.
