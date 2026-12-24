@@ -1,0 +1,18 @@
+-- 37_ReconcileSchemaVersion
+--
+-- No schema change: this stub only moves the schema version from 37 to 38.
+--
+-- A build installed in between (mynews-0.5.53-final.apk, 2026-12-24 05:54) shipped a 37th
+-- migration that never landed in this repository, so the databases it wrote report
+-- user_version = 38 while migrations 1..36 in the repository generate version 37. Opening such a
+-- database with a version-37 driver fails at launch with
+-- "SQLiteException: Can't downgrade database from version 38 to 37".
+--
+-- The file carries no statements, so:
+--   * a database already at version 38 (written by that intermediate build) walks through
+--     37 -> 38 as a no-op and keeps every row;
+--   * a database at version 37 (every other user) gets the same version bump with no DDL.
+--
+-- Do not add DDL here: the version is the only thing this migration exists for. A database that
+-- is already at 38 never runs a migration at all, so anything that has to be repaired on such a
+-- file (see AndroidDatabaseProvider.onOpen) cannot live in this file.

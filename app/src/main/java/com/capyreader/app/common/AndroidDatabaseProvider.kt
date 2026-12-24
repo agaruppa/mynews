@@ -31,6 +31,51 @@ class AndroidDatabaseProvider(private val context: Context) : DatabaseProvider {
                     opened[accountID] = db
                 }
 
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    super.onOpen(db)
+                    restoreTranslationCache(db)
+                }
+
+                /**
+                 * 0.5.54: the intermediate build that stamped `user_version = 38` on the phone also
+                 * left that database without `translation_segments` — 0.5.54 logged
+                 * "no such table: translation_segments" from `TitleTranslationWorker` on it. The
+                 * 37 -> 38 migration cannot put the table back there, because a database already at
+                 * 38 runs no migration at all.
+                 *
+                 * The table and its two indexes are re-created exactly as migrations 27, 30, 33 and
+                 * 34 leave them, and `IF NOT EXISTS` makes this a no-op on every healthy database.
+                 * It is a cache, so an empty table costs nothing but re-translating.
+                 */
+                private fun restoreTranslationCache(db: SupportSQLiteDatabase) {
+                    try {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS translation_segments (
+                              source_hash TEXT NOT NULL,
+                              target_language TEXT NOT NULL,
+                              engine TEXT NOT NULL,
+                              article_id TEXT NOT NULL,
+                              translated_html TEXT NOT NULL,
+                              created_at INTEGER NOT NULL,
+                              status TEXT NOT NULL DEFAULT 'OK',
+                              PRIMARY KEY (source_hash, target_language, engine)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS translation_segments_article_id " +
+                                "ON translation_segments(article_id)"
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS translation_segments_created_at " +
+                                "ON translation_segments(created_at)"
+                        )
+                    } catch (e: Exception) {
+                        CapyLog.error("androiddb:restore_translation_cache", e)
+                    }
+                }
+
                 private fun tryEnableWriteAheadLogging(db: SupportSQLiteDatabase) {
                     try {
                         db.enableWriteAheadLogging()
@@ -38,6 +83,27 @@ class AndroidDatabaseProvider(private val context: Context) : DatabaseProvider {
                     } catch (e: Exception) {
                         CapyLog.error("androiddb", e)
                     }
+                }
+
+                /**
+                 * A database newer than the build's schema must not take the app down. The default
+                 * callback throws `SQLiteException: Can't downgrade database from version N to N-1`,
+                 * which is a crash on the very first screen after an update — it happened with
+                 * 0.5.53, where an intermediate build stamped `user_version = 38` and the repository
+                 * generated 37 (see `37_ReconcileSchemaVersion.sqm`).
+                 *
+                 * The rows on disk stay as they are: SQLite reads a table that carries an extra
+                 * column fine, and the missing ones read as null. `db.version` is put back to the
+                 * version found on disk so the file keeps saying what it really is; the framework
+                 * stamps the schema version after this callback returns either way.
+                 */
+                override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    CapyLog.info(
+                        "androiddb:downgrade",
+                        mapOf("oldVersion" to oldVersion, "newVersion" to newVersion),
+                    )
+
+                    db.version = oldVersion
                 }
             }
         )
