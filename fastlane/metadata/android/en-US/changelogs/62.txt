@@ -1,0 +1,3 @@
+Fixed a crash on launch after updating.
+
+0.5.53 could stop with "Can't downgrade database" on the first screen. Skip 0.5.53 and install 0.5.54.
