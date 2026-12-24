@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.52] - 2026-12-24 — quota engine, step 2: the list queries pick a plan
+
+The quota condition left the bind parameters. Every list and count query now exists twice — with `articles.quota_hidden = 0` written into the SQL, and with no quota condition at all — and Kotlin picks one by the same `quotaBypass` flag it already had. With `OR :ignoreQuota` in the text SQLite cannot use the partial index `articles_quota_visible`; without it the list is an index scan with no temporary B-tree.
+
+- Split all 25 quota predicates (`articles.sq` ×1, `articlesByStatus.sq` ×8, `articlesByFeed.sq` ×8, `articlesBySavedSearch.sq` ×8) into a `*Quota` and a `*NoQuota` pair. The old combined queries are gone. Verified with `EXPLAIN QUERY PLAN` on the synthetic 200k-article database: the list with a quota walks `articles_quota_visible` and reports no `USE TEMP B-TREE`.
+- The footer "showing X of Y today" counted the hidden articles of both statuses. `countQuotaHidden` now copies the list's own predicate under the list's own status (All or Unread) and only adds `quota_hidden = 1`, so the footer cannot drift from the list above it.
+- Mark all read, and marking read while scrolling, now take the ids without the quota filter. The quota is a view, not a read mark: before, the hidden articles stayed unread and came back in the hundreds as soon as the quota was lifted.
+- The Articles stream counts its badge with the same priority set it draws (`main`, `important`). The set used to be spelled inside `articlesByStatus.sq` while the count took `:priorities` from the caller.
+- `ensureQuotaState` no longer scans the table on every start: migration 36 adds a partial index on `articles(id) WHERE quota_day IS NULL`, and the pending-days probe is an index seek (0.03 ms against 113 ms on 200k rows).
+- `articles.quota_rank` stays. Android 11 (minSdk 30) ships SQLite 3.28, and `ALTER TABLE DROP COLUMN` needs 3.35, so the column is left in place: it is not in the schema and nothing reads it.
+
 ## [0.5.51] - 2026-12-24 — quota engine, step 1: storage and recalculation
 
 Daily quotas are now stored on the article itself (`articles.quota_day`, `articles.quota_hidden`) instead of being recomputed over the whole database with a temporary rank table.

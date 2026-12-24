@@ -230,7 +230,6 @@ class MinifluxAccountDelegateTest {
                 starred = false,
                 publishedSince = null,
                 query = null,
-                ignoreQuota = false,
                 wholeHistory = false,
                 priorities = listOf("main", "important", "category", "feed"),
             )

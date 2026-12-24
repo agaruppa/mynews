@@ -206,7 +206,6 @@ class ReaderAccountDelegateTest {
                 starred = false,
                 publishedSince = null,
                 query = null,
-                ignoreQuota = false,
                 wholeHistory = false,
                 priorities = listOf("main", "important", "category", "feed"),
             )
@@ -322,7 +321,6 @@ class ReaderAccountDelegateTest {
                 starred = false,
                 publishedSince = null,
                 query = null,
-                ignoreQuota = false,
                 wholeHistory = false,
                 priorities = listOf("main", "important", "category", "feed"),
             )
@@ -456,7 +454,6 @@ class ReaderAccountDelegateTest {
                 starred = false,
                 publishedSince = null,
                 query = null,
-                ignoreQuota = false,
                 wholeHistory = false,
                 priorities = listOf("main", "important", "category", "feed"),
             )
@@ -494,7 +491,6 @@ class ReaderAccountDelegateTest {
                 starred = false,
                 publishedSince = null,
                 query = null,
-                ignoreQuota = false,
                 wholeHistory = false,
                 priorities = listOf("main", "important", "category", "feed"),
             )

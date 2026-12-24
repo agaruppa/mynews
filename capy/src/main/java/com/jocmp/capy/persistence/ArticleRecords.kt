@@ -21,6 +21,9 @@ import com.jocmp.capy.persistence.articles.ByArticleStatus
 import com.jocmp.capy.persistence.articles.ByFeed
 import com.jocmp.capy.persistence.articles.BySavedSearch
 import com.jocmp.capy.persistence.articles.ByToday
+import com.jocmp.capy.persistence.articles.mapLastRead
+import com.jocmp.capy.persistence.articles.quotaCountAll
+import com.jocmp.capy.persistence.articles.mapLastUnstarred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -453,24 +456,19 @@ class ArticleRecords(
     ): Flow<Map<String, Long>> {
         val (read, starred) = status.forCounts
 
-        return database.articlesQueries.countAll(
+        return database.articlesQueries.quotaCountAll(
+            quota = !ignoreQuota,
             read = read,
             starred = starred,
             publishedSince = since?.toEpochSecond(),
             query = query,
-            ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
             priorities = priorities,
+            mapper = { feedID, count -> (feedID ?: "") to count },
         )
             .asFlow()
             .mapToList(Dispatchers.IO)
-            .map { list ->
-                list.associate {
-                    val feedID = it.feed_id ?: ""
-
-                    feedID to it.COUNT
-                }
-            }
+            .map { list -> list.toMap() }
     }
 
     fun countAllBySavedSearch(
@@ -584,21 +582,39 @@ class ArticleRecords(
     /**
      * Articles the per-feed daily quota keeps off the current filter's list. Zero for filters
      * that have no quota of their own (the article-status and Today streams).
+     *
+     * 0.5.52 (D5): counted under the list's own status. The footer sits under a list that is
+     * drawn for All or for Unread, and it used to count hidden articles of both: a channel opened
+     * on Unread said "hidden 12" over a list where only 4 of them were unread. The read and star
+     * clauses are the ones the list queries use. 0.5.52: the whole predicate is now a copy of the
+     * list's own (see countQuotaHidden in articlesByFeed.sq) plus `quota_hidden = 1`, so the
+     * footer can only disagree with the list if the caller passes different flags.
      */
-    fun countQuotaHidden(filter: ArticleFilter): Flow<Long> {
-        val (feedIDs, priority) = when (filter) {
-            is ArticleFilter.Feeds -> listOf(filter.feedID) to FeedPriority.FEED
+    fun countQuotaHidden(
+        filter: ArticleFilter,
+        wholeHistory: Boolean = false,
+        query: String? = null,
+    ): Flow<Long> {
+        val (feedIDs, priority, status) = when (filter) {
+            is ArticleFilter.Feeds -> Triple(listOf(filter.feedID), FeedPriority.FEED, filter.feedStatus)
             // 0.5.41: the same priorities the folder list draws (FeedPriority.FEED).
-            is ArticleFilter.Folders -> folderFeedIDs(filter) to FeedPriority.FEED
+            is ArticleFilter.Folders -> Triple(folderFeedIDs(filter), FeedPriority.FEED, filter.status)
             else -> return flowOf(0L)
         }
+        val (read, starred) = status.toStatusPair
 
         return database
             .articlesByFeedQueries
             .countQuotaHidden(
                 feedIDs = feedIDs,
+                read = read,
+                lastReadAt = mapLastRead(read, null),
+                wholeHistory = wholeHistory,
+                starred = starred,
+                lastUnstarredAt = mapLastUnstarred(starred, null),
+                publishedSince = null,
+                query = query,
                 priorities = priority.inclusivePriorities,
-                wholeHistory = false,
             )
             .asFlow()
             .mapToOneOrDefault(0L, Dispatchers.IO)
@@ -707,8 +723,9 @@ class ArticleRecords(
         wholeHistory: Boolean = false,
         /**
          * 0.5.41: the priorities the Articles filter reaches. The list of that filter draws
-         * main/important only (see articlesByStatus.sq), so that is the default; the headline pass
-         * asks for [FeedPriority.FEED] — every article a folder list shows.
+         * main/important only (0.5.52 D8: the set is passed from here, no longer spelled in
+         * articlesByStatus.sq), so that is the default; the headline pass asks for
+         * [FeedPriority.FEED] — every article a folder list shows.
          */
         priority: FeedPriority = FeedPriority.IMPORTANT,
     ): List<String> {

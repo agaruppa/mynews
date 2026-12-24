@@ -7,7 +7,6 @@ import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
-import com.jocmp.capy.persistence.listMapper
 import com.jocmp.capy.persistence.toStatusPair
 import java.time.OffsetDateTime
 
@@ -24,34 +23,37 @@ class ByToday(private val database: Database) {
     ): Query<Article> {
         val (read, starred) = status.toStatusPair
         val queries = database.articlesByStatusQueries
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
+        val publishedSince = mapTodayStartDate(since)
 
         return if (isNewestFirst(sortOrder)) {
-            queries.allNewestFirst(
+            queries.quotaListNewestFirst(
+                quota = !ignoreQuota,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = mapTodayStartDate(since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
+                publishedSince = publishedSince,
                 query = query,
-                ignoreQuota = ignoreQuota,
                 wholeHistory = wholeHistory,
-                mapper = ::listMapper
+                priorities = TODAY_PRIORITIES,
             )
         } else {
-            queries.allOldestFirst(
+            queries.quotaListOldestFirst(
+                quota = !ignoreQuota,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = mapTodayStartDate(since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
+                publishedSince = publishedSince,
                 query = query,
-                ignoreQuota = ignoreQuota,
                 wholeHistory = wholeHistory,
-                mapper = ::listMapper
+                priorities = TODAY_PRIORITIES,
             )
         }
     }
@@ -68,17 +70,17 @@ class ByToday(private val database: Database) {
         val (_, starred) = status.toStatusPair
         val (afterArticleID, beforeArticleID) = range.toPair
 
-        return database.articlesByStatusQueries.findArticleIDs(
+        return database.articlesByStatusQueries.quotaFindArticleIDs(
+            quota = !ignoreQuota,
             starred = starred,
             afterArticleID = afterArticleID,
             beforeArticleID = beforeArticleID,
             publishedSince = mapTodayStartDate(since),
             newestFirst = isNewestFirst(sortOrder),
             query = query,
-            ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
             // 0.5.41: the Today list draws the same priorities the query keeps (main/important).
-            priorities = FeedPriority.IMPORTANT.inclusivePriorities,
+            priorities = TODAY_PRIORITIES,
         )
     }
 
@@ -91,15 +93,16 @@ class ByToday(private val database: Database) {
     ): Query<Long> {
         val (read, starred) = status.toStatusPair
 
-        return database.articlesByStatusQueries.countAll(
+        return database.articlesByStatusQueries.quotaCountAll(
+            quota = !ignoreQuota,
             read = read,
             starred = starred,
             query = query,
             lastReadAt = mapLastRead(read, since),
             lastUnstarredAt = mapLastUnstarred(starred, since),
             publishedSince = mapTodayStartDate(since),
-            ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
+            priorities = TODAY_PRIORITIES,
         )
     }
 
@@ -116,34 +119,35 @@ class ByToday(private val database: Database) {
         val newestFirst = isNewestFirst(sortOrder)
         val queries = database.articlesByStatusQueries
         val publishedSince = mapTodayStartDate(since)
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
 
-        val findBefore =
-            if (newestFirst) queries::articleBeforeNewestFirst else queries::articleBeforeOldestFirst
-        val findAfter =
-            if (newestFirst) queries::articleAfterNewestFirst else queries::articleAfterOldestFirst
-
-        val previous = findBefore(
-            articleID,
-            read,
-            mapLastRead(read, since),
-            wholeHistory,
-            starred,
-            mapLastUnstarred(starred, since),
-            publishedSince,
-            query,
-            ignoreQuota,
+        val previous = queries.quotaArticleBefore(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = publishedSince,
+            query = query,
+            priorities = TODAY_PRIORITIES,
         ).executeAsOneOrNull()
 
-        val next = findAfter(
-            articleID,
-            read,
-            mapLastRead(read, since),
-            wholeHistory,
-            starred,
-            mapLastUnstarred(starred, since),
-            publishedSince,
-            query,
-            ignoreQuota,
+        val next = queries.quotaArticleAfter(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = publishedSince,
+            query = query,
+            priorities = TODAY_PRIORITIES,
         ).executeAsOneOrNull()
 
         return previous to next
@@ -156,5 +160,10 @@ class ByToday(private val database: Database) {
      */
     private fun mapTodayStartDate(since: OffsetDateTime?): Long {
         return (since ?: OffsetDateTime.now()).minusHours(24).toEpochSecond()
+    }
+
+    private companion object {
+        /** 0.5.52 (D8): the Today list and its count are counted under one, explicit priority set. */
+        val TODAY_PRIORITIES = FeedPriority.IMPORTANT.inclusivePriorities
     }
 }

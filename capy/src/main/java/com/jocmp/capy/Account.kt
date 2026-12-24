@@ -670,8 +670,19 @@ data class Account(
     fun countAllBySavedSearch(status: ArticleStatus, wholeHistory: Boolean = false) =
         articleRecords.countAllBySavedSearch(status, wholeHistory = wholeHistory)
 
-    fun countAllByStatus(status: ArticleStatus): Flow<Long> {
-        return articleRecords.byStatus.count(status).asFlow().mapToOne(Dispatchers.IO)
+    /**
+     * 0.5.52 (D8): the Articles badge. It used to take whatever the default priority was while the
+     * list beside it spelled `priority IN ('main', 'important')` inside SQL, so the badge could
+     * count a set the list never drew. Both ends now pass [FeedPriority.IMPORTANT]: the list in
+     * ArticlePagerFactory.articleSource and the badge here.
+     */
+    fun countAllByStatus(
+        status: ArticleStatus,
+        priority: com.jocmp.capy.FeedPriority = com.jocmp.capy.FeedPriority.IMPORTANT,
+    ): Flow<Long> {
+        return articleRecords.byStatus.count(status = status, priority = priority)
+            .asFlow()
+            .mapToOne(Dispatchers.IO)
     }
 
     suspend fun dismissNotifications(ids: List<String>) {

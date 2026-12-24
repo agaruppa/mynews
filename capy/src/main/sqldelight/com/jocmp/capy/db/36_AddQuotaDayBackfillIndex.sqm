@@ -1,0 +1,11 @@
+-- 0.5.52: the launch check for the day backfill — `quotaDayBackfillCandidates`, "WHERE quota_day IS
+-- NULL AND id > :afterID ORDER BY id" — had nothing to read, so every start scanned the whole
+-- articles table (204k rows on the owner's phone) to find nothing. The check stays, the scan goes:
+-- this partial index holds only the rows still waiting for their day, which is the empty set once
+-- the backfill has run. `ensureQuotaState` keeps calling it on every launch, and the call is now an
+-- index probe instead of a table scan.
+--
+-- quota_rank stays dead where it is: minSdk 30 is Android 11, whose system SQLite is 3.28, and
+-- ALTER TABLE DROP COLUMN only arrived in 3.35. The app uses the platform driver
+-- (AndroidSqliteDriver), so a DROP COLUMN migration would fail on the devices this app supports.
+CREATE INDEX articles_quota_day_null_index ON articles(id) WHERE quota_day IS NULL;

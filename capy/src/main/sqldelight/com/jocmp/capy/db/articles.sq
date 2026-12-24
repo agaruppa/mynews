@@ -56,8 +56,40 @@ AND (article_statuses.starred = :starred OR :starred IS NULL)
 AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
 AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
      OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
-AND (:ignoreQuota OR feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
+AND articles.quota_hidden = 0
+AND (feeds.daily_quota = 0 OR COALESCE(article_statuses.starred, 0) = 1
      OR articles.quota_hidden = 0)
+AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
+GROUP BY articles.feed_id;
+
+
+-- The same query with the quota left out entirely (the bypass path: the list
+-- shows everything a channel has). Selected in Kotlin, never by a bind parameter,
+-- so the planner keeps the partial index for the quota path.
+countAllNoQuota:
+SELECT
+ articles.feed_id,
+ COUNT(*)
+FROM articles
+JOIN feeds ON articles.feed_id = feeds.id
+LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+JOIN article_statuses ON articles.id = article_statuses.article_id
+WHERE (article_statuses.read = :read OR :read IS NULL)
+AND (article_statuses.read = 0 OR :wholeHistory
+     OR feeds.read_later = 1
+     OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
+AND (refresh_passes.feed_id IS NULL
+     OR articles.fetched_at >= refresh_passes.started_at
+     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
+                    WHERE arrived.feed_id = articles.feed_id
+                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR :wholeHistory
+     OR feeds.read_later = 1
+     OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
+AND (article_statuses.starred = :starred OR :starred IS NULL)
+AND (articles.published_at >= :publishedSince OR :publishedSince IS NULL)
+AND (:query IS NULL OR articles.title LIKE '%' || :query || '%' OR articles.summary LIKE '%' || :query || '%'
+     OR (length(:query) >= 3 AND articles.content_html LIKE '%' || :query || '%'))
 AND (feeds.priority IN :priorities OR feeds.priority IS NULL)
 GROUP BY articles.feed_id;
 

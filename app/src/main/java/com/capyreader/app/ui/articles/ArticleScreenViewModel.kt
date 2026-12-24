@@ -863,13 +863,17 @@ class ArticleScreenViewModel(
         if (_readLater.value) return
 
         viewModelScope.launchIO {
+            // 0.5.52 (D6): mark-all-read covers the articles the quota hides as well. With the
+            // quota on, the list shows a channel's first N articles and the rest are invisible;
+            // marking only what the list draws left hundreds of unread articles behind the
+            // curtain, and "show hidden articles" brought them all back as unread.
             val articleIDs = account.unreadArticleIDs(
                 filter = filter,
                 range = range,
                 sortOrder = sortOrder(filter),
                 query = query,
                 since = listSession.value.since,
-                ignoreQuota = _quotaBypass.value,
+                ignoreQuota = true,
             )
 
             if (account.markAllRead(articleIDs).isFailure) {
@@ -1227,13 +1231,16 @@ class ArticleScreenViewModel(
         )
 
         viewModelScope.launchIO {
+            // 0.5.52 (D6): the same rule as mark-all-read — the quota is a view, not a read mark.
+            // Scrolling to the bottom of a quota'd channel marks the hidden ones too, otherwise
+            // they come back unread the moment the quota is lifted.
             val articleIDs = account.unreadArticleIDs(
                 filter = latestFilter,
                 range = range,
                 sortOrder = sortOrder(latestFilter),
                 query = _searchQuery.value,
                 since = listSession.value.since,
-                ignoreQuota = _quotaBypass.value,
+                ignoreQuota = true,
             )
 
             CapyLog.debug(

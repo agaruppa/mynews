@@ -19,6 +19,7 @@ import com.capyreader.app.refresher.RefreshInterval
 import com.jocmp.capy.Account
 import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.ArticleStatus
+import com.jocmp.capy.MarkRead
 import com.jocmp.capy.Feed
 import com.jocmp.capy.Folder
 import com.jocmp.capy.SavedSearch
@@ -475,6 +476,7 @@ class ArticleScreenViewModelTest {
                 sortOrder = SortOrder.OLDEST_FIRST,
                 query = any(),
                 since = any(),
+                ignoreQuota = true,
                 priority = any(),
             )
         }
@@ -485,6 +487,34 @@ class ArticleScreenViewModelTest {
                 sortOrder = SortOrder.NEWEST_FIRST,
                 query = any(),
                 since = any(),
+                ignoreQuota = true,
+                priority = any(),
+            )
+        }
+    }
+
+
+    @Test
+    fun `markAllRead covers the articles the quota hides`() = runTest {
+        // 0.5.52 (D6): the quota is a view, not a read mark. Mark-all-read takes the ids without
+        // the quota filter, otherwise the hidden ones stay unread and come back the moment the
+        // quota is lifted or "show hidden articles" is switched on.
+        val unread = ArticleFilter.Articles(articleStatus = ArticleStatus.UNREAD)
+        appPreferences.filter.set(unread)
+
+        val viewModel = buildViewModel()
+        viewModel.markAllRead(filter = unread)
+        advanceUntilIdle()
+
+        verify {
+            account.unreadArticleIDs(
+                filter = unread,
+                range = any(),
+                sortOrder = any(),
+                query = any(),
+                since = any(),
+                ignoreQuota = true,
+                wholeHistory = any(),
                 priority = any(),
             )
         }

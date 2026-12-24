@@ -52,6 +52,10 @@ class ArticlePagerFactory(private val database: Database) {
                 since = since,
                 ignoreQuota = ignoreQuota,
                 wholeHistory = wholeHistory,
+                // 0.5.52 (D8): the Articles filter draws main/important only, and its count is
+                // taken under that same set. The badge above the list comes from
+                // Account.countAllByStatus, which now passes the same priority.
+                priority = FeedPriority.IMPORTANT,
             ),
             transacter = database.articlesQueries,
             context = Dispatchers.IO,
@@ -65,6 +69,7 @@ class ArticlePagerFactory(private val database: Database) {
                     offset = offset,
                     ignoreQuota = ignoreQuota,
                     wholeHistory = wholeHistory,
+                    priority = FeedPriority.IMPORTANT,
                 )
             }
         )

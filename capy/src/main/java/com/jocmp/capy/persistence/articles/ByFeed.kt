@@ -7,7 +7,6 @@ import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
-import com.jocmp.capy.persistence.listMapper
 import com.jocmp.capy.persistence.toStatusPair
 import java.time.OffsetDateTime
 
@@ -25,40 +24,40 @@ class ByFeed(private val database: Database) {
         wholeHistory: Boolean = false,
     ): Query<Article> {
         val (read, starred) = status.toStatusPair
-
         val queries = database.articlesByFeedQueries
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
+        val priorities = priority.inclusivePriorities
 
         return if (isDescendingOrder(sortOrder)) {
-            queries.allNewestFirst(
+            queries.quotaListNewestFirst(
+                quota = !ignoreQuota,
                 feedIDs = feedIDs,
                 query = query,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
                 publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                ignoreQuota = ignoreQuota,
+                priorities = priorities,
                 wholeHistory = wholeHistory,
-                mapper = ::listMapper
             )
         } else {
-            queries.allOldestFirst(
+            queries.quotaListOldestFirst(
+                quota = !ignoreQuota,
                 feedIDs = feedIDs,
                 query = query,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
                 publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                ignoreQuota = ignoreQuota,
+                priorities = priorities,
                 wholeHistory = wholeHistory,
-                mapper = ::listMapper
             )
         }
     }
@@ -76,7 +75,8 @@ class ByFeed(private val database: Database) {
         val (_, starred) = status.toStatusPair
         val (afterArticleID, beforeArticleID) = range.toPair
 
-        return database.articlesByFeedQueries.findArticleIDs(
+        return database.articlesByFeedQueries.quotaFindArticleIDs(
+            quota = !ignoreQuota,
             feedIDs = feedIDs,
             starred = starred,
             afterArticleID = afterArticleID,
@@ -85,7 +85,6 @@ class ByFeed(private val database: Database) {
             newestFirst = isNewestFirst(sortOrder),
             query = query,
             priorities = priority.inclusivePriorities,
-            ignoreQuota = ignoreQuota,
             wholeHistory = wholeHistory,
         )
     }
@@ -104,66 +103,39 @@ class ByFeed(private val database: Database) {
         val (read, starred) = status.toStatusPair
         val newestFirst = isNewestFirst(sortOrder)
         val queries = database.articlesByFeedQueries
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
+        val priorities = priority.inclusivePriorities
 
-        val previous = if (newestFirst) {
-            queries.articleBeforeNewestFirst(
-                articleID = articleID,
-                feedIDs = feedIDs,
-                read = read,
-                lastReadAt = mapLastRead(read, since),
-                ignoreQuota = ignoreQuota,
-                wholeHistory = wholeHistory,
-                starred = starred,
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                query = query,
-            )
-        } else {
-            queries.articleBeforeOldestFirst(
-                articleID = articleID,
-                feedIDs = feedIDs,
-                read = read,
-                lastReadAt = mapLastRead(read, since),
-                ignoreQuota = ignoreQuota,
-                wholeHistory = wholeHistory,
-                starred = starred,
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                query = query,
-            )
-        }.executeAsOneOrNull()
+        val previous = queries.quotaArticleBefore(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            feedIDs = feedIDs,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = null,
+            priorities = priorities,
+            query = query,
+        ).executeAsOneOrNull()
 
-        val next = if (newestFirst) {
-            queries.articleAfterNewestFirst(
-                articleID = articleID,
-                feedIDs = feedIDs,
-                read = read,
-                lastReadAt = mapLastRead(read, since),
-                ignoreQuota = ignoreQuota,
-                wholeHistory = wholeHistory,
-                starred = starred,
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                query = query,
-            )
-        } else {
-            queries.articleAfterOldestFirst(
-                articleID = articleID,
-                feedIDs = feedIDs,
-                read = read,
-                lastReadAt = mapLastRead(read, since),
-                ignoreQuota = ignoreQuota,
-                wholeHistory = wholeHistory,
-                starred = starred,
-                lastUnstarredAt = mapLastUnstarred(starred, since),
-                publishedSince = null,
-                priorities = priority.inclusivePriorities,
-                query = query,
-            )
-        }.executeAsOneOrNull()
+        val next = queries.quotaArticleAfter(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            feedIDs = feedIDs,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = null,
+            priorities = priorities,
+            query = query,
+        ).executeAsOneOrNull()
 
         return previous to next
     }
@@ -179,16 +151,16 @@ class ByFeed(private val database: Database) {
     ): Query<Long> {
         val (read, starred) = status.toStatusPair
 
-        return database.articlesByFeedQueries.countAll(
+        return database.articlesByFeedQueries.quotaCountAll(
+            quota = !ignoreQuota,
             feedIDs = feedIDs,
             query = query,
             read = read,
             starred = starred,
             lastReadAt = mapLastRead(read, since),
             lastUnstarredAt = mapLastUnstarred(starred, since),
-            priorities = priority.inclusivePriorities,
             publishedSince = null,
-            ignoreQuota = ignoreQuota,
+            priorities = priority.inclusivePriorities,
             wholeHistory = wholeHistory,
         )
     }
