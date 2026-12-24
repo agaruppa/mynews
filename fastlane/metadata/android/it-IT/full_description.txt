@@ -1,4 +1,4 @@
-Proprio come il capibara, Capy Reader è un piccolo lettore RSS focalizzato sull'approccio e la semplicità.
+Proprio come il capibara, My News è un piccolo lettore RSS focalizzato sull'approccio e la semplicità.
 
 Alcune caratteristiche includono:
 

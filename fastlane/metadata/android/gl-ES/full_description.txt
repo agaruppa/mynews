@@ -1,4 +1,4 @@
-Como o seu nome, Capy Reader é un pequeno lector RSS que intenta ser simple e accesible.
+Como o seu nome, My News é un pequeno lector RSS que intenta ser simple e accesible.
 
 Características principais:
 

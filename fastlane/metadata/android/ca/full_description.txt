@@ -1,4 +1,4 @@
-Igual que el seu homònim, Capy Reader és un petit lector RSS centrat en l'accessibilitat i la simplicitat.
+Igual que el seu homònim, My News és un petit lector RSS centrat en l'accessibilitat i la simplicitat.
 
 Algunes funcionalitats inclouen:
 

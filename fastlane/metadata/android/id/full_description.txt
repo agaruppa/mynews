@@ -1,4 +1,4 @@
-Sama seperti namanya, Capy Reader adalah pembaca RSS kecil yang berfokus pada kemudahan penggunaan dan kesederhanaan.
+Sama seperti namanya, My News adalah pembaca RSS kecil yang berfokus pada kemudahan penggunaan dan kesederhanaan.
 
 Beberapa fitur yang tersedia:
 

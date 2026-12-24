@@ -1,4 +1,4 @@
-Capy Reader to mały czytnik RSS skupiony na dostępności i prostocie.
+My News to mały czytnik RSS skupiony na dostępności i prostocie.
 
 Kilka z funkcji:
 

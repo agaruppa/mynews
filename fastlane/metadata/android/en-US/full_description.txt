@@ -2,6 +2,8 @@ My News is an Android RSS reader built for magazine-style reading: articles are 
 
 My News is a fork of Capy Reader (https://github.com/jocmp/capyreader) and is released under the GNU GPL-3.0. It is an unofficial fork and is not affiliated with or endorsed by the upstream author.
 
+Anti-feature note: the NonFreeNet flag refers only to the optional online services the app can talk to — the online translation engine (translate.googleapis.com), a chat model you configure yourself, and hosted sync accounts such as Feedbin, FreshRSS or Miniflux. The core of the app — reading, parsing and keeping feeds on the device — works offline and needs none of them.
+
 Features:
 
 * Magazine reading mode as the default presentation: illustrated cards in the article list and spacious magazine typography in the reader

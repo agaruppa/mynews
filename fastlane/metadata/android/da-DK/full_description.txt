@@ -1,4 +1,4 @@
-Som navnet antyder, så er Capy Reader en lille RSS-læser med fokus på at være nem og enkel at gå til.
+Som navnet antyder, så er My News en lille RSS-læser med fokus på at være nem og enkel at gå til.
 
 Nogle af funktionerne er:
 

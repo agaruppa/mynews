@@ -1,4 +1,4 @@
-Wie sein Namensgeber (Capy = Wasserschwein) ist Capy Reader eine kleine RSS Leseapp mit Fokus auf Zugänglichkeit und Einfachheit.
+My News ist eine kleine RSS-Leseapp mit Fokus auf Zugänglichkeit und Einfachheit.
 
 Eine Auswahl der verfügbaren Funktionen:
 
