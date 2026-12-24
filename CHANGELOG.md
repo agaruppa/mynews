@@ -8,6 +8,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.53] - 2026-12-24 — quota engine, step 3: the backing check runs once per channel
+
+The rule "an article is in the current issue when it arrived at or after its own
+channel's last pass that brought something" was re-derived on every row of every
+list and count, as a correlated `NOT EXISTS (… articles arrived … refresh_passes …)`.
+On the synthetic 200k-article database that subquery alone was 758 ms of the
+1145 ms `countAll`.
+
+- `refresh_passes` is now joined as a derived table that SQLite materialises once
+  per statement: per channel it carries the mark and the newest arrival stamp
+  behind it (`MAX(fetched_at)`). "Does any article back this mark" becomes one
+  covering-index seek per channel instead of one per article.
+- All 52 blocks in `articles.sq`, `articlesByStatus.sq`, `articlesByFeed.sq` and
+  `articlesBySavedSearch.sq` are rewritten, `journalCurrentBatch` included.
+  No migration and no new column: the rule stays in one place, so a mark written
+  before its articles, an empty pass and a stale 0.5.42 stamp keep their old
+  meaning in every order.
+- Measurements on the same database (200k articles, 68 marks, 1407 in the issue):
+  `countAll` 1145 ms → 228 ms, `journalCurrentBatch` 644 ms → 4.5 ms.
+- `CurrentIssueTest` (7 tests) pins the rules: a mark no article backs is not a
+  mark, an empty pass changes nothing, a new pass pushes the previous batch out,
+  a mark written before its articles still pushes it out, an undated article stays
+  in the issue, and the badge counts exactly what the journal shows.
+- Known remainder: the list and count queries still scan `articles` — the OR over
+  the 24-hour grace window and the reading list defeats the partial index. Getting
+  `countAll` under 100 ms needs a maintained per-channel counter table; a UNION
+  decomposition was measured and is slower (767–1219 ms) because the archive
+  branch is scanned anyway.
+
 ## [0.5.52] - 2026-12-24 — quota engine, step 2: the list queries pick a plan
 
 The quota condition left the bind parameters. Every list and count query now exists twice — with `articles.quota_hidden = 0` written into the SQL, and with no quota condition at all — and Kotlin picks one by the same `quotaBypass` flag it already had. With `OR :ignoreQuota` in the text SQLite cannot use the partial index `articles_quota_visible`; without it the list is an index scan with no temporary B-tree.

@@ -1,0 +1,5 @@
+Quota engine, step 3.
+
+The rule that decides what belongs to the current issue is now checked once per channel instead of once per article: the sidebar counters and the lists no longer recompute the pass marks for every row.
+
+countAll: 1145 ms -> 228 ms on a 200k-article library; the journal batch: 644 ms -> 4.5 ms.

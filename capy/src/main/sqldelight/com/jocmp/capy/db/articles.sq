@@ -38,7 +38,13 @@ SELECT
  COUNT(*)
 FROM articles
 JOIN feeds ON articles.feed_id = feeds.id
-LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+LEFT JOIN (SELECT mark.feed_id AS feed_id,
+                  mark.started_at AS started_at,
+                  (SELECT MAX(arrived.fetched_at) FROM articles AS arrived
+                   WHERE arrived.feed_id = mark.feed_id) AS latest
+           FROM refresh_passes AS mark
+           GROUP BY mark.feed_id, mark.started_at) AS refresh_passes
+  ON refresh_passes.feed_id = articles.feed_id
 JOIN article_statuses ON articles.id = article_statuses.article_id
 WHERE (article_statuses.read = :read OR :read IS NULL)
 AND (article_statuses.read = 0 OR :wholeHistory
@@ -46,9 +52,8 @@ AND (article_statuses.read = 0 OR :wholeHistory
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (refresh_passes.feed_id IS NULL
      OR articles.fetched_at >= refresh_passes.started_at
-     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
-                    WHERE arrived.feed_id = articles.feed_id
-                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR refresh_passes.latest IS NULL
+     OR refresh_passes.latest < refresh_passes.started_at
      OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -72,7 +77,13 @@ SELECT
  COUNT(*)
 FROM articles
 JOIN feeds ON articles.feed_id = feeds.id
-LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+LEFT JOIN (SELECT mark.feed_id AS feed_id,
+                  mark.started_at AS started_at,
+                  (SELECT MAX(arrived.fetched_at) FROM articles AS arrived
+                   WHERE arrived.feed_id = mark.feed_id) AS latest
+           FROM refresh_passes AS mark
+           GROUP BY mark.feed_id, mark.started_at) AS refresh_passes
+  ON refresh_passes.feed_id = articles.feed_id
 JOIN article_statuses ON articles.id = article_statuses.article_id
 WHERE (article_statuses.read = :read OR :read IS NULL)
 AND (article_statuses.read = 0 OR :wholeHistory
@@ -80,9 +91,8 @@ AND (article_statuses.read = 0 OR :wholeHistory
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (refresh_passes.feed_id IS NULL
      OR articles.fetched_at >= refresh_passes.started_at
-     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
-                    WHERE arrived.feed_id = articles.feed_id
-                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR refresh_passes.latest IS NULL
+     OR refresh_passes.latest < refresh_passes.started_at
      OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -101,16 +111,21 @@ FROM articles
 JOIN article_statuses ON articles.id = article_statuses.article_id
 JOIN saved_search_articles ON articles.id = saved_search_articles.article_id
 JOIN feeds ON articles.feed_id = feeds.id
-LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+LEFT JOIN (SELECT mark.feed_id AS feed_id,
+                  mark.started_at AS started_at,
+                  (SELECT MAX(arrived.fetched_at) FROM articles AS arrived
+                   WHERE arrived.feed_id = mark.feed_id) AS latest
+           FROM refresh_passes AS mark
+           GROUP BY mark.feed_id, mark.started_at) AS refresh_passes
+  ON refresh_passes.feed_id = articles.feed_id
 WHERE (article_statuses.read = :read OR :read IS NULL)
 AND (article_statuses.read = 0 OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
 AND (refresh_passes.feed_id IS NULL
      OR articles.fetched_at >= refresh_passes.started_at
-     OR NOT EXISTS (SELECT 1 FROM articles AS arrived
-                    WHERE arrived.feed_id = articles.feed_id
-                      AND arrived.fetched_at >= refresh_passes.started_at)
+     OR refresh_passes.latest IS NULL
+     OR refresh_passes.latest < refresh_passes.started_at
      OR :wholeHistory
      OR feeds.read_later = 1
      OR articles.fetched_at > CAST(strftime('%s','now') AS INTEGER) * 1000 - 86400000)
@@ -462,12 +477,17 @@ WHERE articles.feed_id = :feedID
 journalCurrentBatch:
 SELECT articles.id, articles.fetched_at
 FROM articles
-LEFT JOIN refresh_passes ON refresh_passes.feed_id = articles.feed_id
+LEFT JOIN (SELECT mark.feed_id AS feed_id,
+                  mark.started_at AS started_at,
+                  (SELECT MAX(arrived.fetched_at) FROM articles AS arrived
+                   WHERE arrived.feed_id = mark.feed_id) AS latest
+           FROM refresh_passes AS mark
+           GROUP BY mark.feed_id, mark.started_at) AS refresh_passes
+  ON refresh_passes.feed_id = articles.feed_id
 WHERE refresh_passes.feed_id IS NULL
    OR articles.fetched_at >= refresh_passes.started_at
-   OR NOT EXISTS (SELECT 1 FROM articles AS arrived
-                  WHERE arrived.feed_id = articles.feed_id
-                    AND arrived.fetched_at >= refresh_passes.started_at);
+   OR refresh_passes.latest IS NULL
+   OR refresh_passes.latest < refresh_passes.started_at;
 
 -- The channels a refresh pass brought articles to: every feed with at least one article that
 -- arrived at or after the moment the pass began. Read once at the end of a pass, so the pass mark

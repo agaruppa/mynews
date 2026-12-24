@@ -50,3 +50,6 @@ TODO.md
 tmp/
 
 .claude/worktrees
+
+# Local backups
+*.bak-*
