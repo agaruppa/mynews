@@ -1,6 +1,7 @@
 package com.capyreader.app
 
 import android.app.Application
+import android.content.Context
 import android.os.Build
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import coil3.ImageLoader
@@ -10,6 +11,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
+import com.capyreader.app.common.AppLanguage
 import com.capyreader.app.common.FileLogging
 import com.capyreader.app.diag.DailySnapshotWorker
 import com.capyreader.app.preferences.AppPreferences
@@ -32,6 +34,14 @@ import org.koin.core.context.startKoin
 import java.time.LocalDate
 
 class MainApplication : Application(), SingletonImageLoader.Factory {
+    /**
+     * 0.5.55: the interface language picked in Settings -> Language, applied to the application's
+     * own context as well (notifications, widgets and the workers read their strings from it).
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         // 0.5.7: the journal goes to `filesDir/diag` and, when the device has one, to a second copy

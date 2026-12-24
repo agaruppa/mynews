@@ -1,0 +1,1 @@
+Interface language is now picked in the app: Settings -> Language (system language or any language this build translates). The system per-app language now applies correctly, and Russian is listed with its region.

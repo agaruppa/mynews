@@ -77,6 +77,20 @@ class AndroidDatabaseProviderDowngradeTest {
         assertEquals(listOf("f1"), feedIDs())
     }
 
+    @Test
+    fun `a database the intermediate build left without translation_segments gets the table back`() {
+        seed(version = stampOfIntermediateBuild)
+        openRaw(SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("DROP TABLE translation_segments")
+        }
+
+        val database = AndroidDatabaseProvider(application).build(accountID)
+
+        assertEquals(listOf("f1"), database.feedsQueries.all().executeAsList().map { it.id })
+        assertEquals(0L, database.translation_segmentsQueries.countSegments().executeAsOne())
+        assertEquals(currentSchema, stampedVersion())
+    }
+
     private fun feedIDs(): List<String> =
         AndroidDatabaseProvider(application)
             .build(accountID)

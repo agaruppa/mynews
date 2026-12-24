@@ -13,4 +13,6 @@
 --     37 -> 38 as a no-op and keeps every row;
 --   * a database at version 37 (every other user) gets the same version bump with no DDL.
 --
--- Do not add DDL here: the version is the only thing this migration exists for.
+-- Do not add DDL here: the version is the only thing this migration exists for. A database that
+-- is already at 38 never runs a migration at all, so anything that has to be repaired on such a
+-- file (see AndroidDatabaseProvider.onOpen) cannot live in this file.
