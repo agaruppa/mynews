@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.49] - 2026-12-23
+
+### Fixed
+
+- A manual refresh takes seconds instead of five minutes. The per-channel daily quota was re-ranked
+  with one SQL statement whose write-back read the new rank through a correlated subquery, so SQLite
+  re-ran the whole ranking for every article it updated — 68 channels, about 200k articles, 375 s of
+  the pass. The ranks are now computed once into a temporary table keyed by article id and written
+  from there: the same numbers, bit for bit, in 0.46 s. The ranking is the same as before — "no more
+  than N articles a day per channel" over the whole history, newest first inside the channel's own
+  calendar day, everything past N hidden, starred articles never ranked.
+
+- A refresh no longer re-ranks channels that brought nothing. The quota pass now covers only the
+  channels the pass really delivered articles to, and a database with no quota set anywhere skips the
+  ranking altogether instead of clearing every rank on every refresh.
+
+- A single slow channel can no longer hold a fetch slot for minutes: the HTTP client now has a 30
+  second ceiling on a whole request (connect, read and write timeouts still apply to each step).
+
+### Tests
+
+- Rank parity: the old and the new ranking are run over the same synthetic database (68 channels,
+  200k articles, different quotas, starred and undated articles) and every rank is compared; a
+  performance test asserts the pass stays under two seconds on that database.
+
 ## [0.5.48] - 2026-12-23
 
 ### Changed

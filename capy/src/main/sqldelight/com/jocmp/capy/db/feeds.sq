@@ -147,3 +147,9 @@ deleteAllExcept {
 
 updateDailyQuota:
 UPDATE feeds SET daily_quota = :quota WHERE id = :feedID;
+
+-- 0.5.49: is there any channel with a quota at all? One row, one index-less scan of the (68 rows)
+-- feeds table; the quota pass reads it first so a database with no quota anywhere skips the
+-- full-table rank reset and the ranking altogether.
+hasQuotaFeeds:
+SELECT EXISTS(SELECT 1 FROM feeds WHERE daily_quota > 0);

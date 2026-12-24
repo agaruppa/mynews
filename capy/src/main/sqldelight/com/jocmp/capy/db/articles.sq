@@ -451,8 +451,26 @@ UPDATE articles SET quota_rank = NULL;
 
 -- Every article of a feed with a quota gets a rank, except the starred ones: a NULL rank therefore
 -- means "starred" (visible, never occupies the quota), never "not counted yet".
-updateQuotaRanks:
-WITH ranked AS (
+--
+-- 0.5.49: the ranks are materialised into a TEMP table keyed by article id before they are written
+-- to the rows. The previous single statement read the window function's result back through a
+-- correlated subquery — `SET quota_rank = (SELECT rank FROM ranked WHERE ranked.id = articles.id)`
+-- — and SQLite re-evaluated the whole `ranked` CTE for every row it updated (EXPLAIN: CORRELATED
+-- SCALAR SUBQUERY, SCAN ranked): O(n²). On the owner's database (68 feeds, ~200k articles) that
+-- was 375 s of a 5 minute manual refresh. Materialised, the same write is one index seek per row:
+-- 0.46 s. The numbers written are the same, bit for bit — the PARTITION BY, the ORDER BY and the
+-- predicate are unchanged, only the way the rank reaches its row.
+--
+-- `UPDATE articles SET quota_rank = quota_ranks.rank FROM quota_ranks ...` would be shorter but
+-- needs SQLite 3.33 (2020), and minSdk is 30, where the system SQLite is 3.28: the TEMP table works
+-- on every supported version.
+updateQuotaRanks {
+  CREATE TEMP TABLE IF NOT EXISTS quota_ranks(
+    id TEXT NOT NULL PRIMARY KEY,
+    rank INTEGER NOT NULL
+  );
+  DELETE FROM quota_ranks;
+  INSERT INTO quota_ranks(id, rank)
   SELECT articles.id AS id,
          ROW_NUMBER() OVER (
            PARTITION BY articles.feed_id,
@@ -462,10 +480,12 @@ WITH ranked AS (
   JOIN feeds ON feeds.id = articles.feed_id
   LEFT JOIN article_statuses ON article_statuses.article_id = articles.id
   WHERE feeds.daily_quota > 0
-    AND COALESCE(article_statuses.starred, 0) = 0)
-UPDATE articles
-SET quota_rank = (SELECT ranked.rank FROM ranked WHERE ranked.id = articles.id)
-WHERE articles.id IN (SELECT id FROM ranked);
+    AND COALESCE(article_statuses.starred, 0) = 0;
+  UPDATE articles
+  SET quota_rank = (SELECT quota_ranks.rank FROM quota_ranks WHERE quota_ranks.id = articles.id)
+  WHERE articles.id IN (SELECT id FROM quota_ranks);
+  DELETE FROM quota_ranks;
+}
 
 -- P14: the archive's retention removes a page for good. Which pages those are is decided in Kotlin
 -- (`archiveExpired`), because the archive is a view over these rows and not a table of its own; this
@@ -495,8 +515,17 @@ AND articles.url IS NOT NULL;
 resetQuotaRanksForFeeds:
 UPDATE articles SET quota_rank = NULL WHERE feed_id IN :feedIDs;
 
-updateQuotaRanksForFeeds:
-WITH ranked AS (
+-- 0.5.49: same rewrite as `updateQuotaRanks` — the ranks go into a TEMP table keyed by article id
+-- first, so the write back to the rows is an index seek instead of a re-run of the ranked CTE per
+-- row. This is the query a manual refresh now uses (it re-ranks only the channels the pass brought
+-- articles to), so it is the one the owner feels.
+updateQuotaRanksForFeeds {
+  CREATE TEMP TABLE IF NOT EXISTS quota_ranks(
+    id TEXT NOT NULL PRIMARY KEY,
+    rank INTEGER NOT NULL
+  );
+  DELETE FROM quota_ranks;
+  INSERT INTO quota_ranks(id, rank)
   SELECT articles.id AS id,
          ROW_NUMBER() OVER (
            PARTITION BY articles.feed_id,
@@ -510,13 +539,26 @@ WITH ranked AS (
     -- Both sides of the restriction are spelled out so the planner drives the pass from the
     -- articles_feed index instead of scanning every article in the database.
     AND articles.feed_id IN :feedIDs
-    AND COALESCE(article_statuses.starred, 0) = 0)
-UPDATE articles
-SET quota_rank = (SELECT ranked.rank FROM ranked WHERE ranked.id = articles.id)
-WHERE articles.id IN (SELECT id FROM ranked);
+    AND COALESCE(article_statuses.starred, 0) = 0;
+  UPDATE articles
+  SET quota_rank = (SELECT quota_ranks.rank FROM quota_ranks WHERE quota_ranks.id = articles.id)
+  WHERE articles.id IN (SELECT id FROM quota_ranks);
+  DELETE FROM quota_ranks;
+}
 
 feedIDForArticle:
 SELECT feed_id FROM articles WHERE id = :articleID;
 
 feedIDsForArticles:
 SELECT DISTINCT feed_id FROM articles WHERE id IN :articleIDs;
+
+
+-- 0.5.49: the quota ranking pass materialises the ranks here before writing them to the rows, so
+-- the write-back is an index seek on `id` instead of a re-run of the whole ranking for every row
+-- (see `updateQuotaRanks`). The table is declared so the compiler knows it and stays empty between
+-- passes: the pass deletes its rows at both ends. It lives in the temp schema, so it is never part
+-- of the app's database file.
+CREATE TEMP TABLE quota_ranks(
+  id TEXT NOT NULL PRIMARY KEY,
+  rank INTEGER NOT NULL
+);

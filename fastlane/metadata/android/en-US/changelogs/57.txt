@@ -1,0 +1,1 @@
+A manual refresh now takes seconds instead of five minutes: the daily quota of a channel is re-ranked in one pass instead of once per article. Channels that brought nothing are no longer re-ranked, and a slow channel can no longer hold up the whole refresh.

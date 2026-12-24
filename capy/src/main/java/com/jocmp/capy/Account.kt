@@ -286,6 +286,13 @@ data class Account(
 
             val cutoffDate = preferences.autoDelete.get().cutoffDate()
 
+            // 0.5.49: the moment this pass began, taken before the first fetch, so the channels that
+            // really brought articles can be told apart afterwards (`arrivedFeedIDsSince`). The
+            // quota pass is then restricted to those channels: ranks are partitioned by feed, so
+            // re-ranking a channel that brought nothing would write the numbers it already has,
+            // and a manual refresh of 68 channels used to re-rank all ~200k articles for nothing.
+            val passStartedAt = nowUTC().toInstant().toEpochMilli()
+
             // The pass mark is written per channel by the delegate, and only for the channels the
             // pass really brought articles to (see `ArticleRecords.commitRefreshPass`): the journal
             // issue and the archive are cut by the start of that feed's own last productive pass, so
@@ -299,7 +306,9 @@ data class Account(
             // every unread article of the previous issue exactly as it was before the pass. Marking
             // the previous issue read here emptied the Unread filter on every pull-to-refresh
             // (0.5.33 and earlier); the owner rejected that behaviour outright.
-            feedQuotaRecords.recompute()
+            feedQuotaRecords.recomputeFeeds(
+                feedIDs = articleRecords.arrivedFeedIDsSince(sinceMillis = passStartedAt),
+            )
 
             if (cutoffDate != null) {
                 articleRecords.deleteOldArticles(before = cutoffDate)
