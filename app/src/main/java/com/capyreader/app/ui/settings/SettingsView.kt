@@ -8,6 +8,7 @@ import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.capyreader.app.BuildConfig
+import com.capyreader.app.common.asState
+import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListGrouping
 import com.capyreader.app.setupCommonModules
 import com.capyreader.app.ui.CrashReporting
 import com.capyreader.app.ui.LocalLinkOpener
@@ -27,7 +31,9 @@ import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.provideLinkOpener
 import com.capyreader.app.ui.settings.panels.AboutSettingsPanel
+import com.capyreader.app.ui.settings.panels.AiSettingsPanel
 import com.capyreader.app.ui.settings.panels.FoldersSettingsScreen
+import com.capyreader.app.ui.settings.panels.MaintenanceSettingsPanel
 import com.capyreader.app.ui.settings.panels.NotificationsSettingsPanel
 import com.capyreader.app.ui.settings.panels.SettingsPanel
 import com.capyreader.app.ui.settings.panels.SettingsViewModel
@@ -44,8 +50,10 @@ import org.koin.dsl.koinConfiguration
 @Composable
 fun SettingsView(
     viewModel: SettingsViewModel = koinInject(),
+    appPreferences: AppPreferences = koinInject(),
     onNavigateBack: () -> Unit,
     onRemoveAccount: () -> Unit,
+    initialPanel: SettingsPanel? = null,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -55,11 +63,13 @@ fun SettingsView(
 
     var query by rememberSaveable { mutableStateOf("") }
     var highlighted by remember { mutableStateOf<Setting?>(null) }
-    val environment = remember(viewModel.source) {
+    val journalMode by appPreferences.articleListOptions.grouping.asState()
+    val environment = remember(viewModel.source, journalMode) {
         SettingsEnvironment(
             source = viewModel.source,
             crashReporting = CrashReporting.isAvailable,
             debug = BuildConfig.DEBUG,
+            journalMode = journalMode == ArticleListGrouping.JOURNAL,
         )
     }
 
@@ -72,6 +82,15 @@ fun SettingsView(
     val navigateBack = {
         coroutineScope.launchUI {
             navigator.navigateBack(BackNavigationBehavior.PopLatest)
+        }
+    }
+
+    // Route.AiSettings opens the panel directly (the reader sends the owner here when the provider
+    // is not configured). The navigator lives in this composable, so the request arrives as a
+    // parameter rather than as a saved navigation state.
+    LaunchedEffect(initialPanel) {
+        initialPanel?.let { panel ->
+            navigator.navigateTo(ThreePaneScaffoldRole.Primary, panel)
         }
     }
 
@@ -123,7 +142,11 @@ fun SettingsView(
 
                             SettingsPanel.About -> AboutSettingsPanel()
 
+                            SettingsPanel.Maintenance -> MaintenanceSettingsPanel()
+
                             SettingsPanel.Folders -> FoldersSettingsScreen()
+
+                            SettingsPanel.Ai -> AiSettingsPanel()
 
                             SettingsPanel.Account,
                             SettingsPanel.ArticleList,

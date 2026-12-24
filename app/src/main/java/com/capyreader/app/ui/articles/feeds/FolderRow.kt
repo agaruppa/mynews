@@ -35,6 +35,12 @@ fun FolderRow(
     onFeedSelect: (feed: Feed) -> Unit,
     onMarkAllRead: (filter: ArticleFilter) -> Unit,
     source: Source,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onMoveFeedUp: ((feed: Feed) -> Unit)? = null,
+    onMoveFeedDown: ((feed: Feed) -> Unit)? = null,
+    onPin: (() -> Unit)? = null,
+    canPin: Boolean = true,
 ) {
     val actions = LocalFolderActions.current
     val isFolderSelected = filter.isFolderSelected(folder)
@@ -56,6 +62,11 @@ fun FolderRow(
                 onLongClick = { setShowMenu(true) },
                 badge = {
                     CountBadge(count = folder.count, showBadge = showFolderBadge)
+                },
+                actions = if (onMoveUp != null && onMoveDown != null) {
+                    { MoveButtons(title = folder.title, onUp = onMoveUp, onDown = onMoveDown) }
+                } else {
+                    null
                 },
                 icon = {
                     IconDropdown(
@@ -84,6 +95,9 @@ fun FolderRow(
                     )
                 },
                 source = source,
+                isPinned = false,
+                onPin = onPin ?: { actions.pinFolder(folder.title) },
+                canPin = canPin,
             )
         }
         AnimatedVisibility(
@@ -108,6 +122,8 @@ fun FolderRow(
                             },
                             selected = filter.isFeedSelected(feed),
                             source = source,
+                            onMoveUp = onMoveFeedUp?.let { move -> { move(feed) } },
+                            onMoveDown = onMoveFeedDown?.let { move -> { move(feed) } },
                         )
                     }
                 }

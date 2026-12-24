@@ -15,7 +15,6 @@ class SidebarItem(
     companion object {
         fun buildList(
             status: ArticleStatus = ArticleStatus.ALL,
-            readLaterFeed: Feed? = null,
             savedSearches: List<SavedSearch> = emptyList(),
             folders: List<Folder> = emptyList(),
             feeds: List<Feed> = emptyList(),
@@ -24,10 +23,6 @@ class SidebarItem(
 
             items += articlesItem()
             items += todayItem()
-
-            if (readLaterFeed != null && readLaterFeed.hasCount(status)) {
-                items += feedItem(feedID = readLaterFeed.id, folderTitle = null)
-            }
 
             savedSearches.filter { it.hasCount(status) }
                 .forEach { items += savedSearchItem(savedSearchID = it.id) }

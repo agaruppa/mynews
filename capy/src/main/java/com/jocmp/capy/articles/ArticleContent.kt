@@ -27,6 +27,14 @@ class ArticleContent(
 
         return try {
             val response = httpClient.newCall(request).await()
+            val cloudflare = response.header("cf-mitigated") != null
+
+            // B: a site that closed its door is not a broken download. A `403`, and a Cloudflare
+            // challenge, both mean "the app is not welcome here"; the reader says so in the body of
+            // the article instead of a toast that leaves the truncated excerpt unexplained.
+            if (response.code == 403 || cloudflare) {
+                return Result.failure(BlockedBySite(url = url, cloudflare = cloudflare))
+            }
 
             if (!response.isSuccessful) {
                 return Result.failure(HttpError(code = response.code))
@@ -72,4 +80,12 @@ class ArticleContent(
     class MissingURLError : Throwable()
 
     class HttpError(val code: Int) : Throwable()
+
+    /**
+     * B: the site itself refused the page — `403`, or a `cf-mitigated` answer from Cloudflare's
+     * challenge. [url] is the page that was asked for, [cloudflare] says whether the answer carried
+     * the challenge header, so the reader names Cloudflare only when it really was Cloudflare and
+     * not a paywall, a geo-block or another wall.
+     */
+    class BlockedBySite(val url: URL, val cloudflare: Boolean) : Throwable()
 }

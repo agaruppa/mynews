@@ -14,9 +14,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -26,8 +28,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +39,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,6 +53,9 @@ import com.jocmp.capy.EditFeedFormEntry
 import com.jocmp.capy.Feed
 import com.jocmp.capy.FeedPriority
 import com.jocmp.capy.Folder
+import com.jocmp.capy.MaxDailyQuota
+import com.jocmp.capy.QuotaPresets
+import com.jocmp.capy.parseQuota
 
 @Composable
 fun EditFeedView(
@@ -73,6 +81,8 @@ fun EditFeedView(
 
     val scrollState = rememberScrollState()
     val (name, setName) = remember { mutableStateOf(feed.title) }
+    val (dailyQuota, setDailyQuota) = remember { mutableStateOf(feed.dailyQuota) }
+    val (showQuotaDialog, setShowQuotaDialog) = remember { mutableStateOf(false) }
     val (selectedFolder, setSelectedFolder) = remember { mutableStateOf(defaultFolder()) }
     val switchFolders = remember(folders) {
         folders
@@ -93,7 +103,8 @@ fun EditFeedView(
             EditFeedFormEntry(
                 feedID = feed.id,
                 title = name,
-                folderTitles = folderNames
+                folderTitles = folderNames,
+                dailyQuota = dailyQuota.takeIf { it != feed.dailyQuota },
             )
         )
     }
@@ -123,6 +134,22 @@ fun EditFeedView(
                             },
                         )
                     }
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = CardDefaults.cardColors().containerColor),
+                        headlineContent = {
+                            Text(stringResource(R.string.edit_feed_quota_title))
+                        },
+                        supportingContent = {
+                            Text(
+                                if (dailyQuota == 0) {
+                                    stringResource(R.string.edit_feed_quota_unlimited)
+                                } else {
+                                    stringResource(R.string.edit_feed_quota_value, dailyQuota)
+                                }
+                            )
+                        },
+                        modifier = Modifier.clickable { setShowQuotaDialog(true) },
+                    )
                 }
                 OutlinedTextField(
                     value = name,
@@ -187,6 +214,71 @@ fun EditFeedView(
             Text(stringResource(R.string.edit_feed_submit))
         }
     }
+
+    if (showQuotaDialog) {
+        QuotaDialog(
+            selected = dailyQuota,
+            onSave = {
+                setDailyQuota(it)
+                setShowQuotaDialog(false)
+            },
+            onDismiss = { setShowQuotaDialog(false) },
+        )
+    }
+}
+
+@Composable
+private fun QuotaDialog(
+    selected: Int,
+    onSave: (quota: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(selected) { mutableStateOf(selected.toString()) }
+    val parsed = parseQuota(text)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_feed_quota_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { input ->
+                        text = input.filter { it.isDigit() }.take(MAX_QUOTA_DIGITS)
+                    },
+                    label = { Text(stringResource(R.string.edit_feed_quota_input_label)) },
+                    supportingText = { Text(stringResource(R.string.edit_feed_quota_zero_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuotaPresets.forEach { preset ->
+                        // A shortcut only fills the field: the owner can still correct it.
+                        FilterChip(
+                            selected = parsed == preset,
+                            onClick = { text = preset.toString() },
+                            label = { Text(preset.toString()) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { parsed?.let(onSave) },
+                enabled = parsed != null,
+            ) {
+                Text(stringResource(R.string.edit_feed_quota_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.feed_form_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -441,3 +533,8 @@ private val FeedPriority.translationKey: Int
         FeedPriority.CATEGORY -> R.string.freshrss_visibility_option_folder
         FeedPriority.FEED -> R.string.freshrss_visibility_option_feed
     }
+
+/**
+ * The quota field accepts any number from 0 to [MaxDailyQuota]; three digits is its whole width.
+ */
+private const val MAX_QUOTA_DIGITS = 3

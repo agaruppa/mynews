@@ -1,8 +1,12 @@
 package com.capyreader.app.ui
 
 import androidx.compose.material3.DrawerState
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 
 /**
@@ -17,6 +21,12 @@ import androidx.compose.runtime.compositionLocalOf
 class AppDrawerController(
     val state: DrawerState,
     val setContent: (content: (@Composable () -> Unit)?) -> Unit,
-)
+) {
+    /**
+     * Set while the sidebar is in "change order" mode: a swipe would close the drawer under the
+     * arrow the owner is aiming for, so [ModalNavigationDrawer] ignores the gesture until it ends.
+     */
+    var isReordering by mutableStateOf(false)
+}
 
 val LocalAppDrawer = compositionLocalOf<AppDrawerController?> { null }

@@ -3,6 +3,8 @@ package com.capyreader.app.ui.articles.reader
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -34,6 +36,9 @@ import com.jocmp.mallet.LinearTextAnnotationSuperscript
 import com.jocmp.mallet.LinearTextAnnotationUnderline
 import com.jocmp.mallet.LinearTextBlockStyle
 
+private val LINK_BLUE_LIGHT = Color(0xFF0B57D0)
+private val LINK_BLUE_DARK = Color(0xFF8AB4F8)
+
 val LinearText.headingScale: Float?
     get() = annotations.firstNotNullOfOrNull { annotation ->
         when (annotation.data) {
@@ -57,8 +62,10 @@ fun LinearText.toAnnotatedString(
 ): AnnotatedString {
     val colors = MaterialTheme.colorScheme
     val baseSize = LocalTextStyle.current.fontSize
+    // P8b: a link reads as a link — blue in both themes, underlined, and tappable.
+    val linkColor = if (colors.background.luminance() < 0.5f) LINK_BLUE_DARK else LINK_BLUE_LIGHT
     val linkStyles = TextLinkStyles(
-        style = SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)
+        style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
     )
 
     return buildAnnotatedString {

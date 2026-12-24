@@ -9,6 +9,7 @@ import com.capyreader.app.ui.settings.panels.ArticleListFontSizeRow
 import com.capyreader.app.ui.settings.panels.ArticleListPreviewRow
 import com.capyreader.app.ui.settings.panels.AutoDeleteRow
 import com.capyreader.app.ui.settings.panels.BackActionRow
+import com.capyreader.app.ui.settings.panels.BreakingNewsRow
 import com.capyreader.app.ui.settings.panels.ClearArticlesRow
 import com.capyreader.app.ui.settings.panels.ConfirmMarkAllReadRow
 import com.capyreader.app.ui.settings.panels.CrashLogsRow
@@ -17,6 +18,8 @@ import com.capyreader.app.ui.settings.panels.EInkScrollbarRow
 import com.capyreader.app.ui.settings.panels.FiltersRow
 import com.capyreader.app.ui.settings.panels.FoldersRow
 import com.capyreader.app.ui.settings.panels.HorizontalPaginationRow
+import com.capyreader.app.ui.settings.panels.HideShortNotesRow
+import com.capyreader.app.ui.settings.panels.HideTextlessNotesRow
 import com.capyreader.app.ui.settings.panels.ImagePreviewRow
 import com.capyreader.app.ui.settings.panels.InAppBrowserRow
 import com.capyreader.app.ui.settings.panels.KeepScreenOnRow
@@ -24,8 +27,13 @@ import com.capyreader.app.ui.settings.panels.LastRefreshedRow
 import com.capyreader.app.ui.settings.panels.ListSwipeEndRow
 import com.capyreader.app.ui.settings.panels.ListSwipeStartRow
 import com.capyreader.app.ui.settings.panels.ListSwipeUpRow
+import com.capyreader.app.ui.settings.panels.ArticleListGroupingRow
+import com.capyreader.app.ui.settings.panels.JournalPerFeedLimitRow
 import com.capyreader.app.ui.settings.panels.MagazineLayoutRow
+import com.capyreader.app.ui.settings.panels.MarkdownExportFolderRow
+import com.capyreader.app.ui.settings.panels.MarkdownExportStarredRow
 import com.capyreader.app.ui.settings.panels.MarkAllReadPositionRow
+import com.capyreader.app.ui.settings.panels.MarkReadOnOpenRow
 import com.capyreader.app.ui.settings.panels.MarkReadOnScrollRow
 import com.capyreader.app.ui.settings.panels.OPMLExportRow
 import com.capyreader.app.ui.settings.panels.OPMLImportRow
@@ -38,6 +46,7 @@ import com.capyreader.app.ui.settings.panels.ReaderSwipeDownRow
 import com.capyreader.app.ui.settings.panels.ReaderSwipeUpRow
 import com.capyreader.app.ui.settings.panels.ReduceMotionRow
 import com.capyreader.app.ui.settings.panels.RefreshIntervalRow
+import com.capyreader.app.ui.settings.panels.RefreshOnOpenRow
 import com.capyreader.app.ui.settings.panels.RefreshOnWiFiOnlyRow
 import com.capyreader.app.ui.settings.panels.RemoveAccountRow
 import com.capyreader.app.ui.settings.panels.ShortenTitlesRow
@@ -64,10 +73,13 @@ fun SettingContent(
         Setting.SERVER -> AccountServerRow()
         Setting.REFRESH_INTERVAL -> RefreshIntervalRow()
         Setting.REFRESH_ON_WIFI_ONLY -> RefreshOnWiFiOnlyRow()
+        Setting.REFRESH_ON_OPEN -> RefreshOnOpenRow()
         Setting.LAST_REFRESHED -> LastRefreshedRow()
         Setting.OPML_IMPORT -> OPMLImportRow()
         Setting.OPML_EXPORT -> OPMLExportRow()
         Setting.STARRED_EXPORT -> StarredExportRow()
+        Setting.MARKDOWN_EXPORT_FOLDER -> MarkdownExportFolderRow()
+        Setting.MARKDOWN_EXPORT_STARRED -> MarkdownExportStarredRow()
         Setting.REMOVE_ACCOUNT -> RemoveAccountRow(onRemoveAccount = onRemoveAccount)
         Setting.FOLDERS -> FoldersRow(onClick = onOpenFolders)
         Setting.SORT_ORDER -> SortOrderSetting()
@@ -79,16 +91,22 @@ fun SettingContent(
         Setting.SHORTEN_TITLES -> ShortenTitlesRow()
         Setting.IMAGE_PREVIEW -> ImagePreviewRow()
         Setting.MAGAZINE_LAYOUT -> MagazineLayoutRow()
+        Setting.ARTICLE_LIST_GROUPING -> ArticleListGroupingRow()
+        Setting.ARTICLE_LIST_JOURNAL_LIMIT -> JournalPerFeedLimitRow()
         Setting.LIST_SWIPE_START -> ListSwipeStartRow()
         Setting.LIST_SWIPE_END -> ListSwipeEndRow()
         Setting.LIST_SWIPE_UP -> ListSwipeUpRow()
         Setting.BACK_ACTION -> BackActionRow()
         Setting.MARK_READ_ON_SCROLL -> MarkReadOnScrollRow()
+        Setting.MARK_READ_ON_OPEN -> MarkReadOnOpenRow()
         Setting.CONFIRM_MARK_ALL_READ -> ConfirmMarkAllReadRow()
         Setting.AFTER_READ_ALL -> AfterReadAllRow()
         Setting.MARK_ALL_READ_POSITION -> MarkAllReadPositionRow()
         Setting.FILTERS -> FiltersRow()
         Setting.UNREAD_BADGES -> UnreadBadgesRow()
+        Setting.BREAKING_NEWS -> BreakingNewsRow()
+        Setting.NOTE_WITHOUT_TEXT -> HideTextlessNotesRow()
+        Setting.SHORT_NOTES -> HideShortNotesRow()
         Setting.READER_STYLE -> ReaderStyleRow()
         Setting.READER_IMAGES -> ReaderImagesRow()
         Setting.STICKY_FULL_CONTENT -> StickyFullContentRow()

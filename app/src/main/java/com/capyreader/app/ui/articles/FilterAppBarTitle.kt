@@ -28,9 +28,11 @@ fun FilterAppBarTitle(
     allFeeds: List<Feed>,
     allFolders: List<Folder>,
     allSavedSearches: List<SavedSearch>,
-    onRequestJumpToTop: () -> Unit
+    onRequestJumpToTop: () -> Unit,
+    readLater: Boolean = false
 ) {
-    val text = when (filter) {
+    // The reading list is not a status of the filter it was opened from, so it names itself.
+    val text = if (readLater) stringResource(R.string.filter_reading_list) else when (filter) {
         is ArticleFilter.Articles -> stringResource(filter.articleStatus.navigationTitle)
         is ArticleFilter.Feeds -> {
             allFeeds.find { it.id == filter.feedID }?.displayTitle()

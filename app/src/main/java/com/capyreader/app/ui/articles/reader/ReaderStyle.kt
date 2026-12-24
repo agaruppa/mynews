@@ -22,6 +22,7 @@ import org.koin.compose.koinInject
 data class ReaderStyle(
     val fontFamily: FontFamily?,
     val fontSize: TextUnit,
+    val lineHeightMultiplier: Float,
     val titleFontFamily: FontFamily?,
     val titleFontSize: TextUnit,
     val titleAlignment: TextAlign,
@@ -32,7 +33,9 @@ data class ReaderStyle(
         get() = TextStyle(
             fontFamily = fontFamily,
             fontSize = fontSize,
-            lineHeight = fontSize * LINE_HEIGHT_RATIO,
+            lineHeight = fontSize * lineHeightMultiplier,
+            // P8b: reading runs left, never justified.
+            textAlign = TextAlign.Start,
         )
 
     val titleTextStyle: TextStyle
@@ -44,12 +47,13 @@ data class ReaderStyle(
         )
 
     companion object {
-        private const val LINE_HEIGHT_RATIO = 1.6f
+        private const val LINE_HEIGHT_RATIO = AppPreferences.ReaderOptions.DEFAULT_LINE_HEIGHT
         private const val TITLE_LINE_HEIGHT_RATIO = 1.25f
 
         val default = ReaderStyle(
             fontFamily = null,
             fontSize = FontSize.DEFAULT.sp,
+            lineHeightMultiplier = LINE_HEIGHT_RATIO,
             titleFontFamily = null,
             titleFontSize = FontSize.TITLE_DEFAULT.sp,
             titleAlignment = TextAlign.Start,
@@ -75,6 +79,7 @@ fun rememberReaderStyle(
 ): ReaderStyle {
     val options = appPreferences.readerOptions
     val fontSize by options.fontSize.collectChangesWithCurrent()
+    val lineHeightMultiplier by options.lineHeight.collectChangesWithCurrent()
     val fontOption by options.fontFamily.collectChangesWithCurrent()
     val titleFontSize by options.titleFontSize.collectChangesWithCurrent()
     val titleAlignment by options.titleTextAlignment.collectChangesWithCurrent()
@@ -91,6 +96,7 @@ fun rememberReaderStyle(
     return ReaderStyle(
         fontFamily = bodyFont,
         fontSize = fontSize.sp,
+        lineHeightMultiplier = lineHeightMultiplier,
         titleFontFamily = titleFont,
         titleFontSize = titleFontSize.sp,
         titleAlignment = titleAlignment.toTextAlign(),

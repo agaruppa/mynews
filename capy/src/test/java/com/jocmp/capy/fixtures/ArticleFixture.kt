@@ -7,6 +7,7 @@ import com.jocmp.capy.RandomUUID
 import com.jocmp.capy.common.TimeHelpers
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.persistence.articleMapper
+import com.jocmp.capy.quotaDayFor
 
 class ArticleFixture(private val database: Database = InMemoryDatabaseProvider()) {
     private val feedFixture = FeedFixture(database)
@@ -19,7 +20,9 @@ class ArticleFixture(private val database: Database = InMemoryDatabaseProvider()
         read: Boolean = true,
         starred: Boolean = false,
         url: String = "https://example.com/test-article",
-        publishedAt: Long = TimeHelpers.nowUTC().toEpochSecond(),
+        publishedAt: Long? = TimeHelpers.nowUTC().toEpochSecond(),
+        fetchedAt: Long? = null,
+        quotaDay: Long = quotaDayFor(publishedAt = publishedAt),
     ): Article {
         database.transaction {
             database.articlesQueries.create(
@@ -33,11 +36,13 @@ class ArticleFixture(private val database: Database = InMemoryDatabaseProvider()
                 published_at = publishedAt,
                 summary = summary,
                 url = url,
-                enclosure_type = null
+                enclosure_type = null,
+                fetched_at = fetchedAt,
+                quota_day = quotaDay,
             )
             database.articlesQueries.createStatus(
                 article_id = id,
-                updated_at = publishedAt,
+                updated_at = publishedAt ?: TimeHelpers.nowUTC().toEpochSecond(),
                 read = read,
             )
             if (starred) {

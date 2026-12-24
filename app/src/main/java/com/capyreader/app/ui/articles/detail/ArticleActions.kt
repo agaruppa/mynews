@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -18,14 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.capyreader.app.R
-import com.capyreader.app.common.shareArticle
 import com.capyreader.app.ui.articles.FullContentLoadingIcon
 import com.capyreader.app.ui.articles.LocalLabelsActions
+import com.capyreader.app.ui.articles.rememberMarkdownExportActions
 import com.capyreader.app.ui.components.ToolbarTooltip
 import com.jocmp.capy.Article
 import com.jocmp.capy.Article.FullContentState.LOADED
@@ -39,24 +39,30 @@ fun ArticleActions(
     onToggleRead: () -> Unit,
     onToggleStar: () -> Unit,
 ) {
-    val context = LocalContext.current
     val labelsActions = LocalLabelsActions.current
+    val markdownExport = rememberMarkdownExportActions()
+    val readActionLabel = stringResource(
+        if (article.read) R.string.article_view_mark_as_unread else R.string.article_view_mark_as_read
+    )
+    val starActionLabel = stringResource(
+        if (article.starred) R.string.article_view_unstar else R.string.article_view_star
+    )
     val (isStyleSheetOpen, setStyleSheetOpen) = rememberSaveable { mutableStateOf(false) }
 
     ToolbarTooltip(
-        message = stringResource(R.string.article_view_mark_as_read)
+        message = readActionLabel
     ) {
         IconButton(
             onClick = { onToggleRead() },
         ) {
             Icon(
                 readIcon(article),
-                contentDescription = stringResource(R.string.article_view_mark_as_read)
+                contentDescription = readActionLabel
             )
         }
     }
     ToolbarTooltip(
-        message = stringResource(R.string.article_view_star)
+        message = starActionLabel
     ) {
         IconButton(
             onClick = { onToggleStar() },
@@ -64,7 +70,7 @@ fun ArticleActions(
             ) {
             Icon(
                 starredIcon(article),
-                contentDescription = stringResource(R.string.article_view_star)
+                contentDescription = starActionLabel
             )
         }
     }
@@ -111,14 +117,26 @@ fun ArticleActions(
         }
     }
     ToolbarTooltip(
-        message = stringResource(R.string.article_share)
+        message = stringResource(R.string.article_share_markdown)
     ) {
         IconButton(
-            onClick = { context.shareArticle(article = article) },
+            onClick = { markdownExport.share(article = article) },
         ) {
             Icon(
                 Icons.Rounded.Share,
-                contentDescription = stringResource(R.string.article_share)
+                contentDescription = stringResource(R.string.article_share_markdown)
+            )
+        }
+    }
+    ToolbarTooltip(
+        message = stringResource(R.string.article_save_to_folder)
+    ) {
+        IconButton(
+            onClick = { markdownExport.save(article = article) },
+        ) {
+            Icon(
+                Icons.Rounded.SaveAlt,
+                contentDescription = stringResource(R.string.article_save_to_folder)
             )
         }
     }

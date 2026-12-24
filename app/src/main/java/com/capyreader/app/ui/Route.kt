@@ -17,6 +17,20 @@ sealed class Route : NavKey {
     data object Settings : Route()
 
     /**
+     * P14: the one archive of the application, opened from the row at the bottom of the sidebar.
+     * It is a screen of its own, not a section of the drawer.
+     */
+    @Serializable
+    data object Archive : Route()
+
+    /**
+     * Settings opened straight on the "AI and translation" panel, used by the reader when a
+     * translation has no provider configured.
+     */
+    @Serializable
+    data object AiSettings : Route()
+
+    /**
      * The article list. [filter] isn't read by the list entry itself — it's a one-way seed that
      * [com.capyreader.app.MainActivity.applyListFilter] copies into
      * [com.capyreader.app.preferences.AppPreferences.filter] at launch/deep-link time, which is
@@ -29,9 +43,15 @@ sealed class Route : NavKey {
      * A single article opened in the reader. Resolved from [articleID] by the detail ViewModel.
      * [searchQuery] is set when the article was opened from search results, so the reader's
      * next/previous neighbors walk the search results rather than the underlying list.
+     * [fromArchive] is set when the article was opened from the archive screen (P14): an archive
+     * article is a record of the past, so the reader draws no read toggle for it (P14fix2).
      */
     @Serializable
-    data class ArticleDetail(val articleID: String, val searchQuery: String? = null) : Route()
+    data class ArticleDetail(
+        val articleID: String,
+        val searchQuery: String? = null,
+        val fromArchive: Boolean = false,
+    ) : Route()
 
     /**
      * Full-screen image viewer, rendered as an overlay above the list/detail panes (see

@@ -1,10 +1,13 @@
 package com.capyreader.app.ui.articles
 
+import com.capyreader.app.ui.articles.rememberNoteFilterSettings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -36,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -56,6 +60,7 @@ import com.capyreader.app.common.Saver
 import com.capyreader.app.common.asState
 import com.capyreader.app.preferences.AfterReadAllBehavior
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListGrouping
 import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.preferences.ArticleListVerticalSwipe
 import com.capyreader.app.ui.LocalAppDrawer
@@ -67,7 +72,6 @@ import com.capyreader.app.ui.LocalTimeFormats
 import com.capyreader.app.ui.LocalUnreadCount
 import com.capyreader.app.ui.articles.audio.AudioMiniPlayer
 import com.capyreader.app.ui.articles.audio.AudioPlayerController
-import com.capyreader.app.ui.articles.feeds.AngleRefreshState
 import com.capyreader.app.ui.articles.feeds.FeedActions
 import com.capyreader.app.ui.articles.feeds.FeedList
 import com.capyreader.app.ui.articles.feeds.FolderActions
@@ -121,6 +125,7 @@ import org.koin.compose.koinInject
 fun ArticleScreen(
     onSelectArticle: (articleID: String, searchQuery: String?) -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToArchive: () -> Unit = {},
     onCloseArticle: () -> Unit = {},
     viewModel: ArticleScreenViewModel = koinViewModel(),
     appPreferences: AppPreferences = koinInject(),
@@ -128,27 +133,33 @@ fun ArticleScreen(
 ) {
     val currentFeed by viewModel.currentFeed.collectAsStateWithLifecycle(initialValue = null)
     val feeds by viewModel.topLevelFeeds.collectAsStateWithLifecycle(initialValue = emptyList())
-    val readLaterFeed by viewModel.readLaterFeed.collectAsStateWithLifecycle(initialValue = null)
     val allFeeds by viewModel.allFeeds.collectAsStateWithLifecycle(initialValue = emptyList())
     val allFolders by viewModel.allFolders.collectAsStateWithLifecycle(initialValue = emptyList())
     val folders by viewModel.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val pinnedFolderTitles by viewModel.pinnedFolderTitles.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle(initialValue = emptyList())
     val allSavedSearches by viewModel.allSavedSearches.collectAsStateWithLifecycle(initialValue = emptyList())
     val statusCount by viewModel.statusCount.collectAsStateWithLifecycle(initialValue = 0)
     val todayCount by viewModel.todayCount.collectAsStateWithLifecycle(initialValue = 0)
     val unreadCount by viewModel.unreadCount.collectAsStateWithLifecycle(initialValue = 0L)
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val readLater by viewModel.readLater.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle("")
     val searchState by viewModel.searchState.collectAsStateWithLifecycle(SearchState.INACTIVE)
+    val searchScope by viewModel.searchScope.collectAsStateWithLifecycle()
+    val externalSearch by viewModel.externalSearchResults.collectAsStateWithLifecycle()
+    val channelSuggestions by viewModel.channelSuggestions.collectAsStateWithLifecycle()
     val nextFilter by viewModel.nextFilter.collectAsStateWithLifecycle(initialValue = null)
     val swipeBottom by viewModel.listSwipeBottom.collectAsStateWithLifecycle()
     val afterReadAll by viewModel.afterReadAll.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
+    // "Mark all read" is an action on a list of a channel or a folder; the reading list is the
+    // owner's own set of articles and does not take it.
     val canSwipeBottom = when (swipeBottom) {
         ArticleListVerticalSwipe.DISABLED -> false
         ArticleListVerticalSwipe.NEXT_FEED -> nextFilter != null
-        ArticleListVerticalSwipe.MARK_ALL_READ -> true
+        ArticleListVerticalSwipe.MARK_ALL_READ -> !readLater
     }
     val context = LocalContext.current
 
@@ -166,10 +177,17 @@ fun ArticleScreen(
     val showOnboarding by viewModel.showOnboarding.collectAsState(false)
     val badgeStyle by appPreferences.badgeStyle.collectChangesWithDefault()
     val articleListLayout by appPreferences.articleListOptions.layout.asState()
+    val articleListGrouping by appPreferences.articleListOptions.grouping.asState()
+    val journalPerFeedLimit by appPreferences.articleListOptions.journalPerFeedLimit.asState()
+    // 0.5.40: the journal reads the translation cache on its own, so it follows the cache through
+    // the view model's counter instead of the pager's emissions.
+    val translationVersion by viewModel.translationVersion.collectAsStateWithLifecycle()
 
     val articleList by viewModel.articleList.collectAsStateWithLifecycle()
+    val quotaSummary by viewModel.quotaSummary.collectAsStateWithLifecycle(initialValue = null)
     val presentedArticles = rememberPresentedArticles(articleList)
     val articles = presentedArticles.items
+    val noteFilterSettings = rememberNoteFilterSettings()
     val searchResults = viewModel.searchResults.collectAsLazyPagingItems()
 
     val onMarkAllRead = { range: MarkRead ->
@@ -192,10 +210,34 @@ fun ArticleScreen(
     )
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerSnackbarHostState = remember { SnackbarHostState() }
 
     val confirmMarkAllReadEnabled by appPreferences.articleListOptions.confirmMarkAllRead.asState()
     val markAllReadButtonPosition by appPreferences.articleListOptions.markReadButtonPosition.asState()
     var isMarkAllReadDialogOpen by remember { mutableStateOf(false) }
+
+    // The journal is about the whole issue, so it stays out of a single feed, a single folder and a
+    // saved search; the magazine grid keeps its own layout as well. Computed here because the
+    // unread counter below is the issue's own number in that mode.
+    val isMagazineLayout = articleListLayout == ArticleListLayout.MAGAZINE
+    val currentFilter = presentedArticles.filter
+    // The journal is an issue of channels and reads its own query, so the reading list — the
+    // owner's own set, not an issue — is drawn as a plain list whatever the grouping is.
+    val useJournalLayout = articleListGrouping == ArticleListGrouping.JOURNAL &&
+        !isMagazineLayout &&
+        !readLater &&
+        (currentFilter is ArticleFilter.Articles || currentFilter is ArticleFilter.Today)
+
+    // What the issue actually holds: an article the per-channel limit kept out of the issue is not
+    // in the counter either, so the badge can never advertise more than the list shows.
+    var journalIssueRows by remember { mutableStateOf(emptyList<JournalRow>()) }
+    // The reading list has no "mark all read": its rows belong to many channels, and the action
+    // would clear the filter underneath the list instead of the list itself.
+    val unreadCountForMode = when {
+        readLater -> 0L
+        useJournalLayout -> journalUnreadCount(journalIssueRows)
+        else -> unreadCount
+    }
 
     CompositionLocalProvider(
         LocalArticleActions provides articleActions,
@@ -207,22 +249,20 @@ fun ArticleScreen(
         LocalLinkOpener provides provideLinkOpener(context),
         LocalMarkAllReadButtonPosition provides markAllReadButtonPosition,
         LocalBadgeStyle provides badgeStyle,
-        LocalUnreadCount provides unreadCount,
+        LocalUnreadCount provides unreadCountForMode,
         LocalSnackbarHost provides snackbarHostState,
+        LocalNoteFilterScope provides scope,
         LocalTimeFormats provides rememberDisplayTimeFormats(),
     ) {
         val openNextFeedOnReadAll = afterReadAll == AfterReadAllBehavior.OPEN_NEXT_FEED
 
-        val refreshAllState by viewModel.refreshAllState.collectAsStateWithLifecycle(
-            initialValue = AngleRefreshState.STOPPED
-        )
+        val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
         val isRefreshInitialized = viewModel.refreshInitialized
 
         val (isUpdatePasswordDialogOpen, setUpdatePasswordDialogOpen) = rememberSaveable {
             mutableStateOf(false)
         }
         val coroutineScope = rememberCoroutineScope()
-        val isPullToRefreshing = viewModel.isPullToRefreshing
         val addFeedSuccessMessage = stringResource(R.string.add_feed_success)
         val scrollBehavior = pinnedScrollBehavior()
         val audioController: AudioPlayerController = koinInject()
@@ -235,8 +275,6 @@ fun ArticleScreen(
         }
         val listState = articles.rememberLazyListState()
         val gridState = articles.rememberLazyGridState()
-        val isMagazineLayout = articleListLayout == ArticleListLayout.MAGAZINE
-
         // The list behaviours (mark read on scroll, new-articles button, app bar reset,
         // scroll-to-selected) run against whichever state the current layout scrolls.
         val listScrollState = rememberArticleListScrollState(listState)
@@ -247,6 +285,19 @@ fun ArticleScreen(
             scrollState = scrollState,
             scrollBehavior = scrollBehavior
         )
+
+        // 0.5.50: the view model re-reads the list while a refresh pass is still running (the
+        // articles of the channels that have answered show up before the last channel does). It
+        // asks where the list is before it does: at the top a re-read is what the reader wants,
+        // scrolled down it would slide the rows out from under him. Reported here, where both
+        // list states meet, so the paged list and the magazine grid answer the same way.
+        LaunchedEffect(scrollState) {
+            snapshotFlow {
+                scrollState.firstVisibleItemIndex to scrollState.isScrollInProgress
+            }.collect { (index, scrolling) ->
+                viewModel.onListScroll(index = index, scrolling = scrolling)
+            }
+        }
 
         val scrollToTop = {
             coroutineScope.launch {
@@ -283,6 +334,9 @@ fun ArticleScreen(
             val reason = viewModel.refreshSkipReason ?: return@LaunchedEffect
             val message = when (reason) {
                 RefreshSkipReason.Mobile -> context.getString(R.string.refresh_skipped_mobile)
+                RefreshSkipReason.ModelDownload -> context.getString(R.string.refresh_skipped_model_download)
+                RefreshSkipReason.AlreadyFresh -> context.getString(R.string.refresh_skipped_fresh)
+                RefreshSkipReason.AlreadyRunning -> context.getString(R.string.refresh_skipped_running)
             }
             snackbarHostState.showSnackbar(
                 message = message,
@@ -292,10 +346,15 @@ fun ArticleScreen(
             viewModel.clearRefreshSkipReason()
         }
 
+        val heldArticles by viewModel.heldArticles.collectAsStateWithLifecycle()
+        val heldArticleIDs = remember(heldArticles) {
+            heldArticles.mapTo(HashSet(heldArticles.size)) { it.id }
+        }
+
         MarkReadOnScrollEffect(
             scrollState = scrollState,
             articles = articles,
-            active = !search.isActive,
+            active = !search.isActive && !useJournalLayout,
             scrollHighWaterMark = viewModel.scrollHighWaterMark,
             updateScrollHighWaterMark = viewModel::updateScrollHighWaterMark,
             clampScrollHighWaterMark = viewModel::clampScrollHighWaterMark,
@@ -345,8 +404,10 @@ fun ArticleScreen(
             }
         }
 
-        fun refreshAll() {
-            viewModel.refreshAll()
+        // P9: the header button, the row in the drawer and the pull gesture all come here; the
+        // outcome is passed back so a failure can be said out loud instead of hanging.
+        fun refreshAll(onResult: (Result<Unit>) -> Unit = {}) {
+            viewModel.refreshAll(onResult)
         }
 
         fun refreshFeeds() {
@@ -357,16 +418,6 @@ fun ArticleScreen(
             coroutineScope.launchUI {
                 drawerState.close()
                 openNextStatus(action)
-            }
-        }
-
-        val toggleDrawer = {
-            coroutineScope.launch {
-                if (drawerState.isOpen) {
-                    drawerState.close()
-                } else {
-                    drawerState.open()
-                }
             }
         }
 
@@ -388,6 +439,18 @@ fun ArticleScreen(
                     message,
                     withDismissAction = true,
                     duration = SnackbarDuration.Short
+                )
+            }
+        }
+
+        // The drawer pane sits in front of the list's own snackbar host, so a message about the
+        // drawer's refresh is shown inside the drawer, at the bottom of the pane.
+        val showDrawerMessage = { message: String ->
+            coroutineScope.launch {
+                drawerSnackbarHostState.showSnackbar(
+                    message,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
                 )
             }
         }
@@ -436,7 +499,7 @@ fun ArticleScreen(
         }
 
         val selectStatus = { status: ArticleStatus ->
-            if (status == filter.status) {
+            if (status == filter.status && !readLater) {
                 scrollToTop()
             } else {
                 viewModel.selectStatus(status)
@@ -478,47 +541,94 @@ fun ArticleScreen(
         // Publish the drawer pane up to the window-level host. Keyed on the data so the lambda is
         // recreated (and the drawer recomposes) only when its contents change; the callbacks it
         // captures are behaviorally stable.
+        val refreshFailedMessage = stringResource(R.string.feed_nav_drawer_refresh_failed)
+
         val drawerContent: @Composable () -> Unit = remember(
-            folders, feeds, readLaterFeed, savedSearches, filter,
-            statusCount, todayCount, refreshAllState,
+            folders, feeds, savedSearches, filter,
+            statusCount, todayCount, isRefreshing,
             badgeStyle, feedActions, folderActions, savedSearchActions,
+            refreshFailedMessage, pinnedFolderTitles,
         ) {
             {
-                CompositionLocalProvider(
-                    LocalBadgeStyle provides badgeStyle,
-                    LocalFeedActions provides feedActions,
-                    LocalFolderActions provides folderActions,
-                    LocalSavedSearchActions provides savedSearchActions,
-                ) {
-                    FeedList(
-                        source = viewModel.source,
-                        folders = folders,
-                        feeds = feeds,
-                        readLaterFeed = readLaterFeed,
-                        onSelectFolder = selectFolder,
-                        onSelectFeed = selectFeed,
-                        onMarkAllRead = { viewModel.markAllRead(filter = it) },
-                        onFeedAdded = { onFeedAdded(it) },
-                        savedSearches = savedSearches,
-                        onSelectSavedSearch = selectSavedSearch,
-                        onNavigateToSettings = {
-                            onNavigateToSettings()
-                            coroutineScope.launchUI {
-                                drawerState.close()
-                            }
-                        },
-                        onFilterSelect = selectFilter,
-                        onSelectToday = { selectToday() },
-                        refreshState = refreshAllState,
-                        onRefresh = {
-                            refreshAll()
-                        },
-                        filter = filter,
-                        statusCount = statusCount,
-                        todayCount = todayCount,
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(
+                        LocalBadgeStyle provides badgeStyle,
+                        LocalFeedActions provides feedActions,
+                        LocalFolderActions provides folderActions,
+                        LocalSavedSearchActions provides savedSearchActions,
+                    ) {
+                        FeedList(
+                            source = viewModel.source,
+                            folders = folders,
+                            pinnedFolderTitles = pinnedFolderTitles,
+                            onPinFolder = { viewModel.pinFolder(it) },
+                            onUnpinFolder = { viewModel.unpinFolder(it) },
+                            feeds = feeds,
+                            onSelectFolder = selectFolder,
+                            onSelectFeed = selectFeed,
+                            onMarkAllRead = { viewModel.markAllRead(filter = it) },
+                            onFeedAdded = { onFeedAdded(it) },
+                            savedSearches = savedSearches,
+                            onSelectSavedSearch = selectSavedSearch,
+                            onOpenArchive = {
+                                onNavigateToArchive()
+                                coroutineScope.launchUI {
+                                    drawerState.close()
+                                }
+                            },
+                            onNavigateToSettings = {
+                                onNavigateToSettings()
+                                coroutineScope.launchUI {
+                                    drawerState.close()
+                                }
+                            },
+                            onFilterSelect = selectFilter,
+                            onSelectToday = { selectToday() },
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                refreshAll { result ->
+                                    if (result.isFailure) {
+                                        showDrawerMessage(refreshFailedMessage)
+                                    }
+                                }
+                            },
+                            filter = filter,
+                            statusCount = statusCount,
+                            todayCount = todayCount,
+                            isReordering = viewModel.isReorderingSidebar,
+                            onToggleReordering = { viewModel.toggleSidebarReordering() },
+                            onMoveFolder = { folderTitle, delta ->
+                                if (delta < 0) {
+                                    viewModel.moveFolderUp(folderTitle)
+                                } else {
+                                    viewModel.moveFolderDown(folderTitle)
+                                }
+                            },
+                            onMoveFeed = { feedID, delta ->
+                                if (delta < 0) {
+                                    viewModel.moveFeedUp(feedID)
+                                } else {
+                                    viewModel.moveFeedDown(feedID)
+                                }
+                            },
+                        )
+                    }
+                    SnackbarHost(
+                        hostState = drawerSnackbarHostState,
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
+        }
+
+        // While the sidebar is being reordered a swipe over the list must not close the drawer
+        // under the arrow the owner is aiming for.
+        val isReorderingSidebar = viewModel.isReorderingSidebar
+        LaunchedEffect(appDrawer, isReorderingSidebar) {
+            appDrawer?.isReordering = isReorderingSidebar
+        }
+        DisposableEffect(appDrawer) {
+            onDispose { appDrawer?.isReordering = false }
         }
 
         LaunchedEffect(appDrawer, drawerContent) {
@@ -553,6 +663,7 @@ fun ArticleScreen(
                             }),
                         topBar = {
                             ArticleListTopBar(
+                                readLater = readLater,
                                 onRequestJumpToTop = { scrollToTop() },
                                 onNavigateToDrawer = { openDrawer() },
                                 onRemoveFolder = { folderTitle, completion ->
@@ -595,6 +706,8 @@ fun ArticleScreen(
                             ArticleStatusBottomBar(
                                 status = filter.status,
                                 onSelectStatus = { selectStatus(it) },
+                                readLaterSelected = readLater,
+                                onSelectReadLater = { viewModel.selectReadLater() },
                             )
                         }
                     ) { innerPadding ->
@@ -612,7 +725,7 @@ fun ArticleScreen(
                             },
                         ) {
                             PullToRefreshBox(
-                                isRefreshing = isPullToRefreshing,
+                                isRefreshing = isRefreshing,
                                 onRefresh = {
                                     refreshFeeds()
                                 },
@@ -627,43 +740,102 @@ fun ArticleScreen(
                                 ) {
                                     val listLoaded = rememberInitialLoad(articles)
 
-                                    if (isRefreshInitialized && listLoaded && articles.itemCount == 0) {
-                                        ArticleListEmptyView()
-                                    } else if (articleListLayout == ArticleListLayout.MAGAZINE) {
-                                        MagazineArticleList(
-                                            articles = articles,
-                                            gridState = gridState,
-                                            selectedArticleKey = selectedArticleID,
-                                            options = rememberArticleOptions(),
-                                            dimReadArticles = presentedArticles.filter.status != ArticleStatus.STARRED,
-                                            contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
-                                            onSelect = { article ->
-                                                selectArticle(article)
-                                            },
-                                            onMarkAllRead = { range ->
-                                                onMarkAllRead(range)
-                                            },
-                                            enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
-                                            showNewArticles = newArticles.isVisible,
-                                            scrollToTop = { scrollToTop() },
-                                        )
-                                    } else {
-                                        ArticleList(
-                                            articles = articles,
-                                            contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
-                                            selectedArticleKey = selectedArticleID,
-                                            listState = listState,
-                                            enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
-                                            dimReadArticles = presentedArticles.filter.status != ArticleStatus.STARRED,
-                                            showNewArticles = newArticles.isVisible,
-                                            scrollToTop = { scrollToTop() },
-                                            onMarkAllRead = { range ->
-                                                onMarkAllRead(range)
-                                            },
-                                            onSelect = { article ->
-                                                selectArticle(article)
-                                            },
-                                        )
+                                    // P15: the strip is pinned above the article list — outside the
+                                    // list itself and outside its scrolling, for the journal and the
+                                    // plain list alike, so a new subscription cannot push it down.
+                                    val breakingNewsEnabled by viewModel.breakingNewsEnabled
+                                        .collectAsStateWithLifecycle()
+                                    val breakingHeadlines by viewModel.breakingHeadlines
+                                        .collectAsStateWithLifecycle()
+
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        if (breakingNewsEnabled && breakingHeadlines.isNotEmpty()) {
+                                            BreakingNewsBlock(
+                                                headlines = breakingHeadlines,
+                                                onHide = viewModel::hideBreakingNews,
+                                            )
+                                        }
+
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            if (isRefreshInitialized && listLoaded && articles.itemCount == 0) {
+                                                // 0.5.36: a failed load is a message and a button, not
+                                                // an empty rectangle: the list used to show nothing at
+                                                // all while `refresh` stayed in Error for ever.
+                                                val failed = articles.loadState.refresh is LoadState.Error
+
+                                                EmptyArticleList(
+                                                    message = when {
+                                                        failed -> R.string.article_list_load_error
+                                                        readLater -> R.string.article_list_empty_reading_list
+                                                        else -> R.string.article_list_empty
+                                                    },
+                                                    onRetry = if (failed) ({ articles.retry() }) else null,
+                                                )
+                                            } else if (articleListLayout == ArticleListLayout.MAGAZINE) {
+                                                MagazineArticleList(
+                                                    articles = articles,
+                                                    noteFilter = noteFilterSettings,
+                                                    gridState = gridState,
+                                                    selectedArticleKey = selectedArticleID,
+                                                    options = rememberArticleOptions(),
+                                                    dimReadArticles = presentedArticles.filter.status != ArticleStatus.STARRED,
+                                                    contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+                                                    onSelect = { article ->
+                                                        selectArticle(article.article)
+                                                    },
+                                                    onMarkAllRead = { range ->
+                                                        onMarkAllRead(range)
+                                                    },
+                                                    enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
+                                                    showNewArticles = newArticles.isVisible,
+                                                    scrollToTop = { scrollToTop() },
+                                                )
+                                            } else if (useJournalLayout) {
+                                                ArticleListJournal(
+                                                    filter = currentFilter,
+                                                    since = presentedArticles.since,
+                                                    perFeedLimit = journalPerFeedLimit,
+                                                    onIssueChange = { journalIssueRows = it },
+                                                    itemFor = viewModel::itemFor,
+                                                    translationVersion = translationVersion,
+                                                    noteFilter = noteFilterSettings,
+                                                    selectedArticleKey = selectedArticleID,
+                                                    listState = listState,
+                                                    onSelect = { article ->
+                                                        selectArticle(article)
+                                                    },
+                                                    onMarkAllRead = { range ->
+                                                        onMarkAllRead(range)
+                                                    },
+                                                    dimReadArticles = currentFilter.status != ArticleStatus.STARRED,
+                                                    readArticleIDs = heldArticleIDs,
+                                                    contentPadding = PaddingValues(
+                                                        bottom = innerPadding.calculateBottomPadding()
+                                                    ),
+                                                )
+                                            } else {
+                                                ArticleList(
+                                                    articles = articles,
+                                                    noteFilter = noteFilterSettings,
+                                                    contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
+                                                    quotaSummary = quotaSummary.takeUnless { readLater },
+                                                    onShowAllQuotaArticles = { viewModel.showAllQuotaArticles() },
+                                                    onHideQuotaExtras = { viewModel.hideQuotaExtras() },
+                                                    selectedArticleKey = selectedArticleID,
+                                                    listState = listState,
+                                                    enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
+                                                    dimReadArticles = presentedArticles.filter.status != ArticleStatus.STARRED,
+                                                    showNewArticles = newArticles.isVisible,
+                                                    scrollToTop = { scrollToTop() },
+                                                    onMarkAllRead = { range ->
+                                                        onMarkAllRead(range)
+                                                    },
+                                                    onSelect = { article ->
+                                                        selectArticle(article.article)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -709,8 +881,17 @@ fun ArticleScreen(
                     selectedArticleID = selectedArticleID,
                     dimReadArticles = filter.status != ArticleStatus.STARRED,
                     enableMarkReadOnScroll = viewModel.markReadOnScrollEnabled,
+                    scope = searchScope,
+                    external = externalSearch,
+                    channelSuggestions = channelSuggestions,
+                    canFindChannels = viewModel.canFindChannels,
+                    onFindChannels = viewModel::findChannels,
+                    onAddChannel = viewModel::addSuggestedChannel,
+                    onScopeChange = viewModel::setSearchScope,
+                    onRetryExternal = viewModel::retryExternalSearch,
+                    onSaveQuery = viewModel::saveSearch,
                     onMarkAllRead = onMarkAllRead,
-                    onSelect = { article -> selectArticle(article) },
+                    onSelect = { article -> selectArticle(article.article) },
                 )
             }
         }
@@ -766,15 +947,20 @@ fun ArticleScreen(
             search.clear()
         }
 
-        // When a detail is open the list yields back to NavDisplay so it can pop the detail entry.
+        val exitHint = stringResource(R.string.back_press_again_to_exit)
+        val activity = LocalActivity.current
+
+        // One handler, one chain: search above, detail in NavDisplay, everything else here.
         ArticleListBackHandler(
             filter,
             onRequestFilter = selectFilter,
             onRequestFolder = selectFolder,
+            onExitHint = { showSnackbar(exitHint) },
+            onExit = { activity?.finish() },
             enabled = selectedArticleID == null && !search.isActive,
             isDrawerOpen = drawerState.isOpen,
-            toggleDrawer = {
-                toggleDrawer()
+            openDrawer = {
+                openDrawer()
             },
             closeDrawer = {
                 closeDrawer()
@@ -807,6 +993,8 @@ fun rememberFolderActions(viewModel: ArticleScreenViewModel): FolderActions {
             removeFolder = { folderTitle, completion ->
                 viewModel.removeFolder(folderTitle, completion)
             },
+            pinFolder = viewModel::pinFolder,
+            unpinFolder = viewModel::unpinFolder,
         )
     }
 }
@@ -864,6 +1052,8 @@ fun rememberSavedSearchActions(viewModel: ArticleScreenViewModel): SavedSearchAc
             toggleUnreadBadge = { id, show ->
                 viewModel.toggleSavedSearchUnreadBadge(id, show)
             },
+            delete = { id -> viewModel.deleteSavedSearch(id) },
+            canDelete = viewModel.canDeleteSavedSearches,
         )
     }
 }
@@ -878,12 +1068,19 @@ fun canOpenNextFeed(
 @OptIn(FlowPreview::class)
 @Composable
 private fun rememberInitialLoad(items: LazyPagingItems<*>): Boolean {
+    // 0.5.36: an error is an answer too. A list whose first load failed never reached NotLoading,
+    // so the empty state was never drawn and the screen stayed an empty rectangle with a heading
+    // and a badge over it.
     var loaded by remember(items) {
-        mutableStateOf(items.loadState.refresh is LoadState.NotLoading)
+        mutableStateOf(
+            items.loadState.refresh is LoadState.NotLoading || items.loadState.refresh is LoadState.Error
+        )
     }
 
     LaunchedEffect(items) {
-        snapshotFlow { items.loadState.refresh }.first { it is LoadState.NotLoading }
+        snapshotFlow { items.loadState.refresh }.first {
+            it is LoadState.NotLoading || it is LoadState.Error
+        }
         loaded = true
     }
 
@@ -893,7 +1090,7 @@ private fun rememberInitialLoad(items: LazyPagingItems<*>): Boolean {
 @Composable
 private fun MarkReadOnScrollEffect(
     scrollState: ArticleListScrollState,
-    articles: LazyPagingItems<Article>,
+    articles: LazyPagingItems<ArticleItem>,
     active: Boolean,
     scrollHighWaterMark: Int,
     updateScrollHighWaterMark: (Int) -> Unit,
@@ -910,23 +1107,8 @@ private fun MarkReadOnScrollEffect(
     val currentArticles by rememberUpdatedState(articles)
     val currentHighWaterMark by rememberUpdatedState(scrollHighWaterMark)
     val currentActive by rememberUpdatedState(active)
-    var lastItemCount by remember { mutableIntStateOf(0) }
 
     if (enabled) {
-        LaunchedEffect(scrollState) {
-            snapshotFlow { currentArticles.itemCount }
-                .filter { it > 0 }
-                .distinctUntilChanged()
-                .collect { itemCount ->
-                    val previousItemCount = lastItemCount
-                    lastItemCount = itemCount
-
-                    if (previousItemCount > 0 && itemCount != previousItemCount) {
-                        scrollState.scrollToItem(0)
-                    }
-                }
-        }
-
         LaunchedEffect(scrollState) {
             snapshotFlow { currentArticles.itemCount }
                 .distinctUntilChanged()
@@ -947,10 +1129,35 @@ private fun MarkReadOnScrollEffect(
                             "itemCount" to currentArticles.itemCount,
                         )
                     )
-                    if (scrolledPastIndex > currentHighWaterMark && scrolledPastIndex < currentArticles.itemCount) {
+                    // The mark starts from where the list opened, not from the top: a list that
+                    // opens a row below the top has that row on screen, and marking it at once used
+                    // to drop it out of the unread list and move everything up. The reader has to
+                    // scroll at least one card further before anything above the viewport counts.
+                    //
+                    // The baseline is fixed on the first collect after a reset or an opening even
+                    // when the list opens at the very top, where the first collect arrives with -1:
+                    // a starting mark of -1 means "nothing is marked yet", not "no baseline". It is
+                    // logged either way, so an opening leaves `mark_read_on_scroll:baseline` in the
+                    // log without a touch of the list. Nothing is marked while the mark is -1: the
+                    // boundary needs an index strictly above it.
+                    if (currentHighWaterMark < 0) {
+                        CapyLog.debug(
+                            "mark_read_on_scroll:baseline", mapOf(
+                                "scrolledPastIndex" to scrolledPastIndex,
+                            )
+                        )
+                        updateScrollHighWaterMark(scrolledPastIndex)
+                        return@collect
+                    }
+                    // The mark only moves while the list is the surface being read: a watermark that
+                    // grows in the background would silently skip articles that were never shown.
+                    if (currentActive &&
+                        scrolledPastIndex > currentHighWaterMark &&
+                        scrolledPastIndex < currentArticles.itemCount
+                    ) {
                         updateScrollHighWaterMark(scrolledPastIndex)
                         val boundaryArticle = currentArticles[scrolledPastIndex]
-                        if (boundaryArticle != null && currentActive) {
+                        if (boundaryArticle != null) {
                             CapyLog.debug(
                                 "mark_read_on_scroll:boundary", mapOf(
                                     "articleID" to boundaryArticle.id,
@@ -960,6 +1167,50 @@ private fun MarkReadOnScrollEffect(
                             markReadOnScroll(boundaryArticle.id)
                         }
                     }
+                }
+        }
+
+        // 0.5.46: the end of the list closes the mark. The rule above marks the row that left the
+        // top of the viewport, so the last screen — which never leaves it — stayed unread however
+        // far the reader scrolled. When the list can no longer move forward and the reader has
+        // scrolled at all, the remainder up to the last row is marked, on the same high-water
+        // mark; the same rule serves the plain list and the magazine grid (see
+        // [endOfListMarkIndex]).
+        LaunchedEffect(scrollState) {
+            var markedEndIndex = -1
+
+            snapshotFlow {
+                Triple(
+                    scrollState.canScrollForward,
+                    scrollState.firstVisibleItemIndex,
+                    currentArticles.itemCount,
+                )
+            }
+                .distinctUntilChanged()
+                .collect { (canScrollForward, firstVisibleIndex, itemCount) ->
+                    val index = endOfListMarkIndex(
+                        itemCount = itemCount,
+                        canScrollForward = canScrollForward,
+                        firstVisibleItemIndex = firstVisibleIndex,
+                        highWaterMark = currentHighWaterMark,
+                    ) ?: return@collect
+
+                    // The same guard as the rule above: the mark only moves while the list is the
+                    // surface being read, and the same end is never marked twice.
+                    if (!currentActive || index <= markedEndIndex) return@collect
+
+                    val lastArticle = currentArticles[index] ?: return@collect
+
+                    markedEndIndex = index
+                    CapyLog.debug(
+                        "mark_read_on_scroll:end", mapOf(
+                            "articleID" to lastArticle.id,
+                            "index" to index,
+                            "itemCount" to itemCount,
+                        )
+                    )
+                    updateScrollHighWaterMark(index)
+                    markReadOnScroll(lastArticle.id)
                 }
         }
     }

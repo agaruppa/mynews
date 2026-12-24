@@ -17,6 +17,7 @@ class AccountManager(
     private val clientCertManager: ClientCertManager = ClientCertManager { builder, _ -> builder },
     private val userAgent: () -> String,
     private val acceptLanguage: String,
+    private val junkKeywords: List<String> = emptyList(),
 ) {
     fun findByID(
         id: String,
@@ -96,6 +97,7 @@ class AccountManager(
             clientCertManager = clientCertManager,
             userAgent = userAgent,
             acceptLanguage = acceptLanguage,
+            junkKeywords = junkKeywords,
         )
     }
 

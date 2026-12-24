@@ -36,8 +36,10 @@ fun DrawerItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: () -> Unit = {},
+    enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     shape: Shape = CircleShape,
 ) {
     val colors = NavigationDrawerItemDefaults.colors()
@@ -49,6 +51,7 @@ fun DrawerItem(
             .fillMaxWidth()
             .clip(shape)
             .combinedClickable(
+                enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 role = Role.Tab,
@@ -78,6 +81,13 @@ fun DrawerItem(
                 CompositionLocalProvider(
                     LocalContentColor provides mappedColors.badgeColor,
                     content = badge
+                )
+            }
+            if (actions != null) {
+                Spacer(Modifier.width(4.dp))
+                CompositionLocalProvider(
+                    LocalContentColor provides mappedColors.textColor,
+                    content = actions
                 )
             }
         }

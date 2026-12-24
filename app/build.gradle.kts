@@ -27,8 +27,14 @@ android {
         applicationId = "com.agaruppa.mynews"
         minSdk = 30
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.3.1"
+        versionCode = 61
+        versionName = "0.5.53"
+
+        // The published APK ships 64-bit ARM only: every variant, release included,
+        // is filtered here so the release index never picks up another ABI by accident.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -69,14 +75,10 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("${project.rootDir}/release.keystore")
+            storeFile = file(secrets.getProperty("store_file") ?: "${project.rootDir}/release.keystore")
             storePassword = secrets.getProperty("store_password")
             keyAlias = secrets.getProperty("key_alias")
             keyPassword = secrets.getProperty("key_password")
-        }
-
-        getByName("debug") {
-            storeFile = file("${project.rootDir}/debug.keystore")
         }
     }
 
@@ -191,21 +193,3 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.tests.androidx.ui.manifest)
 }
-
-tasks.register("useGMSDebugFile") {
-    description = "Copies the debug google-services.json file if file is missing."
-    doLast {
-        val googleServicesFile = "google-services.json"
-        if (!file("${project.projectDir}/$googleServicesFile").exists()) {
-            val debugOnlyFile = "google-services-debug-only.json"
-            println("$googleServicesFile file is missing. Copying $debugOnlyFile")
-            copy {
-                from("${project.projectDir}/$debugOnlyFile")
-                into(project.projectDir)
-                rename { googleServicesFile }
-            }
-        }
-    }
-}
-
-tasks.named("preBuild") { dependsOn("useGMSDebugFile") }

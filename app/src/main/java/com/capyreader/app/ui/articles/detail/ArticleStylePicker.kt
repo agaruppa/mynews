@@ -56,6 +56,12 @@ fun ArticleStylePicker(
         mutableFloatStateOf(textSizes.indexOf(fontSize).toFloat())
     }
 
+    val lineHeights = LINE_HEIGHTS
+    val lineHeight by appPreferences.readerOptions.lineHeight.collectChangesWithCurrent()
+    var lineHeightPosition by remember(lineHeight) {
+        mutableFloatStateOf(lineHeights.indexOfFirst { it == lineHeight }.coerceAtLeast(0).toFloat())
+    }
+
     var titleAlignment by remember { mutableStateOf(appPreferences.readerOptions.titleTextAlignment.get()) }
     val titleFontSize by appPreferences.readerOptions.titleFontSize.collectChangesWithCurrent()
     var titleSliderPosition by remember(titleFontSize) {
@@ -113,6 +119,41 @@ fun ArticleStylePicker(
                 }
             }
 
+            Column {
+                FormSection(
+                    labelStyle = LabelStyle.COMPACT,
+                    title = stringResource(R.string.article_line_height_label)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Slider(
+                            steps = lineHeights.size - 2,
+                            modifier = Modifier.weight(0.1f),
+                            valueRange = 0f..(lineHeights.size - 1).toFloat(),
+                            value = lineHeightPosition,
+                            onValueChange = {
+                                lineHeightPosition = it
+                                lineHeights.getOrNull(it.roundToInt())?.let { spacing ->
+                                    appPreferences.readerOptions.lineHeight.set(spacing)
+                                }
+                            }
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(vertical = 4.dp)
+                                .widthIn(36.dp)
+                        ) {
+                            Text("$lineHeight", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
         }
 
         FormSection(title = stringResource(R.string.article_style_title_section)) {
@@ -219,3 +260,6 @@ private fun ArticleStyleBottomSheetPreview() {
         ArticleStylePicker(preferences)
     }
 }
+
+/** P8b: the line spacing offered by the reading settings, from tight to airy. */
+private val LINE_HEIGHTS = listOf(1.3f, 1.45f, 1.6f, 1.8f, 2.0f, 2.2f)

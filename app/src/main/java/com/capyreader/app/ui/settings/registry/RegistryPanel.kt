@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +22,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.capyreader.app.ui.components.FormSection
+import com.capyreader.app.ui.components.SettingsDivider
 import com.capyreader.app.ui.settings.panels.SettingsPanel
+import com.capyreader.app.ui.theme.Spacing
 
 @Composable
 fun RegistryPanel(
@@ -37,13 +40,19 @@ fun RegistryPanel(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         modifier = Modifier.verticalScroll(rememberScrollState()),
     ) {
-        sections.forEach { section ->
+        sections.forEachIndexed { index, section ->
+            if (index > 0) {
+                SettingsDivider(Modifier.padding(horizontal = Spacing.lg))
+            }
             FormSection(title = section.title?.let { stringResource(it) }) {
                 Column {
-                    section.settings.forEach { setting ->
+                    section.settings.forEachIndexed { rowIndex, setting ->
+                        if (rowIndex > 0) {
+                            SettingsDivider(Modifier.padding(horizontal = Spacing.lg))
+                        }
                         HighlightableSetting(
                             highlighted = setting == highlighted,
                             onHighlightShown = onHighlightShown,
@@ -59,7 +68,7 @@ fun RegistryPanel(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Spacing.xl))
     }
 }
 

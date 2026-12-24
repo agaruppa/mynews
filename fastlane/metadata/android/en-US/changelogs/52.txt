@@ -1,0 +1,3 @@
+First F-Droid release.
+Unread articles are visible right after the update, without waiting for a refresh that brings something new: a refresh that found no news no longer leaves the issue empty.
+Translation: a block the model answers with an empty result no longer leaves an empty paragraph in the article.

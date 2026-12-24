@@ -16,6 +16,7 @@ fun AddFeedDialog(
         DialogCard {
             AddFeedView(
                 feedChoices = viewModel.feedChoices,
+                topicHint = viewModel.topicHint,
                 onAddFeed = { url ->
                     onBeforeAdd()
                     viewModel.addFeed(

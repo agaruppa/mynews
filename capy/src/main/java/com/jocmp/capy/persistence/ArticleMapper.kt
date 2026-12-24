@@ -17,6 +17,12 @@ internal fun articleMapper(
     imageURL: String?,
     publishedAt: Long?,
     enclosureType: String?,
+    @Suppress("UNUSED_PARAMETER") quotaRank: Long? = null,
+    fetchedAt: Long? = null,
+    // 0.5.51: the quota columns the list predicate reads. The mapper does not need them — the
+    // query does — but `articles.*` brings them along.
+    @Suppress("UNUSED_PARAMETER") quotaDay: Long? = null,
+    @Suppress("UNUSED_PARAMETER") quotaHidden: Long = 0,
     feedTitle: String?,
     faviconURL: String?,
     enableStickyContent: Boolean,
@@ -49,6 +55,7 @@ internal fun articleMapper(
         openInBrowser = openInBrowser,
         enclosureType = EnclosureType.from(enclosureType),
         isReadLater = readLater,
+        fetchedAt = fetchedAt ?: 0L,
     )
 }
 
@@ -68,6 +75,7 @@ internal fun listMapper(
     updatedAt: Long?,
     starred: Boolean?,
     read: Boolean?,
+    fetchedAt: Long? = null,
 ): Article {
     return articleMapper(
         id = id,
@@ -97,5 +105,6 @@ internal fun listMapper(
         updatedAt = updatedAt,
         starred = starred ?: false,
         read = read ?: false,
+        fetchedAt = fetchedAt,
     )
 }

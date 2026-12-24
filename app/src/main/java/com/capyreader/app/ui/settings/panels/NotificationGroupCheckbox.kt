@@ -1,18 +1,17 @@
 package com.capyreader.app.ui.settings.panels
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.capyreader.app.R
+import com.capyreader.app.common.RowItem
+import com.capyreader.app.ui.components.SettingsRow
 import com.capyreader.app.ui.fixtures.FeedSample
 import com.jocmp.capy.Feed
 
@@ -31,26 +30,21 @@ fun NotificationGroupCheckbox(
         }
     }
 
-    Box(
-        Modifier.clickable {
-            onClick()
-        }
-    ) {
-        ListItem(
-            headlineContent = {
-                val text = when (groupSelection) {
-                    ToggleableState.On -> stringResource(R.string.settings_select_none)
-                    else -> stringResource(R.string.settings_select_all)
-                }
+    val title = when (groupSelection) {
+        ToggleableState.On -> stringResource(R.string.settings_select_none)
+        else -> stringResource(R.string.settings_select_all)
+    }
 
-                Text(text, fontWeight = FontWeight.Medium)
-            },
+    RowItem {
+        SettingsRow(
+            title = title,
+            onClick = onClick,
             trailingContent = {
                 TriStateCheckbox(
                     state = groupSelection,
-                    onClick = onClick
+                    onClick = null,
                 )
-            }
+            },
         )
     }
 }
@@ -67,7 +61,6 @@ private fun rememberGroupSelection(feeds: List<Feed>): ToggleableState {
         }
     }
 }
-
 
 @Preview
 @Composable

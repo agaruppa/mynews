@@ -1,0 +1,26 @@
+-- 0.5.51: the per-feed daily quota stops being a rank recomputed over the whole history on every
+-- pass and becomes two facts stored on the article:
+--
+--   quota_day    — the local calendar day of the article's own publication date, as an epoch day
+--                  (days since 1970-01-01 in the user's own zone), written by Kotlin. NULL means
+--                  "not computed yet".
+--   quota_hidden — 1 when that day's quota hides the article, 0 otherwise.
+--
+-- The default of quota_hidden is 0 on purpose: a row the backfill has not reached yet stays
+-- visible. Nothing is ever hidden by an unfinished pass, and a database opened by a build that has
+-- not finished the backfill shows every article it showed before.
+--
+-- quota_rank stays where it is — SQLite 3.28 (minSdk 30) has no DROP COLUMN — and no query reads it
+-- any more.
+ALTER TABLE articles ADD COLUMN quota_day INTEGER;
+ALTER TABLE articles ADD COLUMN quota_hidden INTEGER NOT NULL DEFAULT 0;
+
+-- One bucket: a channel on one local day, newest first. This is the index the incremental pass
+-- reads — an insert, a star or a quota change touches one bucket and nothing else.
+CREATE INDEX articles_feed_quota_day_published_at_index
+  ON articles(feed_id, quota_day, published_at DESC, id DESC);
+
+-- The list order for the channels that have a quota. Partial: the rows the quota hides are not in
+-- it, so a list that skips the hidden rows reads only what it shows.
+CREATE INDEX articles_quota_hidden_published_at_index
+  ON articles(published_at DESC, id DESC) WHERE quota_hidden = 0;

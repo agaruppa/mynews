@@ -133,6 +133,7 @@ private fun CreateLabelDialog(
     var labelName by remember { mutableStateOf("") }
     val (errorMessage, setErrorMessage) = remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val createErrorMessage = stringResource(R.string.freshrss_labels_create_error)
 
     fun save() {
         val name = labelName.trim()
@@ -148,7 +149,7 @@ private fun CreateLabelDialog(
                     onDismiss()
                 },
                 onFailure = { error ->
-                    setErrorMessage(error.message ?: "Failed to create label")
+                    setErrorMessage(error.message ?: createErrorMessage)
                 }
             )
         }

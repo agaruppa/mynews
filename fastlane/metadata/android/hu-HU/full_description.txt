@@ -1,4 +1,4 @@
-Ahogyan a névadója, a Capy Reader is egy kicsi RSS olvasó, amely a megközelíthetőségre és az egyszerűségre összpontosít.
+Ahogyan a névadója, a My News is egy kicsi RSS olvasó, amely a megközelíthetőségre és az egyszerűségre összpontosít.
 
 Néhány funkció:
 

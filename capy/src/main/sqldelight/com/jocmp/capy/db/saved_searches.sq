@@ -31,6 +31,10 @@ SELECT
 FROM saved_searches
 WHERE id = :id;
 
+delete:
+DELETE FROM saved_searches
+WHERE id = :id;
+
 upsert:
 INSERT OR REPLACE INTO saved_searches(
     id,

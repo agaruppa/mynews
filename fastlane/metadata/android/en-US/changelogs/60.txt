@@ -1,0 +1,7 @@
+Daily quotas, part two: the lists got their index back.
+
+- The "show hidden" queries and the quota-aware ones are now separate statements, so the main list uses its partial index instead of scanning.
+- The "showing X of Y today" footer matches the list: opened on Unread it no longer counts hidden articles you already read.
+- Mark all read now marks the articles the quota hides too, so they no longer come back unread when the quota is lifted.
+- The Articles badge counts the same channels the Articles list shows.
+- Startup no longer scans the articles table to check the quota backfill.

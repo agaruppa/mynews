@@ -49,6 +49,7 @@ import com.capyreader.app.ui.collectChangesWithDefault
 import com.capyreader.app.ui.components.pullrefresh.SwipeRefresh
 import com.capyreader.app.ui.components.LocalSnackbarHost
 import com.jocmp.capy.Article
+import com.jocmp.capy.articles.ArticleContent.BlockedBySite
 import com.jocmp.mallet.LinearArticle
 import org.koin.compose.koinInject
 
@@ -58,13 +59,14 @@ fun ArticleView(
     previousArticleID: String? = null,
     nextArticleID: String? = null,
     onBackPressed: () -> Unit,
-    onToggleRead: () -> Unit,
+    onToggleRead: (() -> Unit)?,
     onToggleStar: () -> Unit,
     canSaveExternally: Boolean = false,
     onDeletePage: () -> Unit = {},
     onSelectArticle: (id: String) -> Unit,
     contentRevision: Int = 0,
     flattened: LinearArticle? = null,
+    blockedBySite: BlockedBySite? = null,
     onSelectMedia: (media: Media) -> Unit,
     onFullscreenVideo: (uri: String) -> Unit,
     onSelectAudio: (audio: AudioEnclosure) -> Unit = {},
@@ -74,6 +76,7 @@ fun ArticleView(
     isAudioBuffering: Boolean = false,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
+    onReadThrough: () -> Unit = {},
     appPreferences: AppPreferences = koinInject()
 ) {
     val enableHorizontalPager by appPreferences.readerOptions.enableHorizontaPagination.collectChangesWithDefault()
@@ -182,6 +185,7 @@ fun ArticleView(
                             ArticleReader(
                                 article = targetArticle,
                                 flattened = targetFlattened,
+                                blockedBySite = blockedBySite,
                                 scrollState = articleScrollStates.scrollState(targetArticle.id),
                                 pinToolbars = pinToolbars,
                                 showToolbars = showToolBar,
@@ -197,6 +201,7 @@ fun ArticleView(
                                 },
                                 openAtEnd = targetArticle.id == openAtEnd,
                                 onOpenedAtEnd = { openAtEnd = null },
+                                onReadThrough = { if (targetArticle.id == article.id) onReadThrough() },
                                 onSelectMedia = onSelectMedia,
                                 onFullscreenVideo = onFullscreenVideo,
                                 onSelectAudio = onSelectAudio,
@@ -217,6 +222,7 @@ fun ArticleView(
                 canDeletePage = article.isReadLater,
                 canSaveExternally = canSaveExternally,
                 onDeletePage = onDeletePage,
+                noteArticle = article,
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = onToggleFullscreen,
                 onClose = onBackPressed,

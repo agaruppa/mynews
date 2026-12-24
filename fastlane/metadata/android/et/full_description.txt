@@ -1,4 +1,4 @@
-Capy Reader on väike RSS-uudisvoogude lugeja, mille eesmärgiks on olla lihtne ja kergeltkasutatav.
+My News on väike RSS-uudisvoogude lugeja, mille eesmärgiks on olla lihtne ja kergeltkasutatav.
 
 Mõned funktsionaalsused:
 

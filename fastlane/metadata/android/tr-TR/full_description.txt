@@ -1,4 +1,4 @@
-Tıpkı isminin ilham kaynağı gibi, Capy Reader yaklaşılabilirlik ve sadelik üzerine odaklanmış küçük bir RSS okuyucudur.
+Tıpkı isminin ilham kaynağı gibi, My News yaklaşılabilirlik ve sadelik üzerine odaklanmış küçük bir RSS okuyucudur.
 
 Bazı özellikler:
 

@@ -22,6 +22,8 @@ fun FeedRow(
     onMarkAllRead: () -> Unit = {},
     showContextMenu: Boolean = true,
     source: Source = Source.LOCAL,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     val (showMenu, setShowMenu) = remember { mutableStateOf(false) }
 
@@ -35,6 +37,11 @@ fun FeedRow(
                CountBadge(count = feed.count, showBadge = feed.showUnreadBadge)
            },
            selected = selected,
+           actions = if (onMoveUp != null && onMoveDown != null) {
+               { MoveButtons(title = feed.title, onUp = onMoveUp, onDown = onMoveDown) }
+           } else {
+               null
+           },
            onClick = {
                onSelect(feed)
            },

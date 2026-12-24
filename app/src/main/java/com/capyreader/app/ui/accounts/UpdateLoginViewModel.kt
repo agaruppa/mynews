@@ -1,12 +1,14 @@
 package com.capyreader.app.ui.accounts
 
 import android.app.Activity
+import android.content.Context
 import android.security.KeyChain
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.capyreader.app.R
 import com.jocmp.capy.Account
 import com.jocmp.capy.ClientCertManager
 import com.jocmp.capy.accounts.Credentials
@@ -18,6 +20,7 @@ import kotlinx.coroutines.withContext
 class UpdateLoginViewModel(
     private val account: Account,
     private val clientCertManager: ClientCertManager,
+    private val context: Context,
 ) : ViewModel() {
     val username = account.preferences.username.get()
     val source = account.source
@@ -90,5 +93,5 @@ class UpdateLoginViewModel(
         account.preferences.clientCertAlias.set(_clientCertAlias)
     }
 
-    private fun loginError() = Error("Error logging in")
+    private fun loginError() = Error(context.getString(R.string.login_error_failed))
 }

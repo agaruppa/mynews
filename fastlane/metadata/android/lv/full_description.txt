@@ -1,4 +1,4 @@
-Kā norāda nosaukums, Capy Reader ir mazs RSS lasītājs, kas vērš uzmanību uz lietošanas ērtumu un vienkāršību.
+Kā norāda nosaukums, My News ir mazs RSS lasītājs, kas vērš uzmanību uz lietošanas ērtumu un vienkāršību.
 
 Dažas no iespējām:
 

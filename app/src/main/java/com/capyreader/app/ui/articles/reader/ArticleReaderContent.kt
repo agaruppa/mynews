@@ -24,6 +24,7 @@ import com.capyreader.app.R
 import com.capyreader.app.common.AudioEnclosure
 import com.capyreader.app.ui.articles.displayFeedName
 import com.jocmp.capy.Article
+import com.jocmp.capy.articles.ArticleContent.BlockedBySite
 import com.jocmp.mallet.LinearArticle
 
 private val MAX_READER_WIDTH = 640.dp
@@ -32,6 +33,7 @@ private val MAX_READER_WIDTH = 640.dp
 fun ArticleReaderContent(
     article: Article,
     flattened: LinearArticle?,
+    blockedBySite: BlockedBySite? = null,
     actions: ReaderActions,
     onOpenExternalLink: () -> Unit,
     currentAudioUrl: String?,
@@ -89,6 +91,13 @@ fun ArticleReaderContent(
                 )
             }
 
+            blockedBySite?.let { blocked ->
+                BlockedBySiteNotice(
+                    cloudflare = blocked.cloudflare,
+                    onOpenLink = onOpenExternalLink,
+                )
+            }
+
             if (flattened != null) {
                 ProvideTextStyle(
                     readerStyle.bodyTextStyle.copy(color = MaterialTheme.colorScheme.onSurface)
@@ -108,6 +117,40 @@ fun ArticleReaderContent(
             Spacer(Modifier.height(80.dp))
         }
     }
+    }
+}
+
+/**
+ * B: the site refused to hand the article over. The reader says it in the body, above the excerpt
+ * it could not replace, and offers the way out — the browser, where the site's own challenge can be
+ * answered. Cloudflare is named only when the answer really carried its challenge header: a
+ * paywall, a geo-block or another wall is not Cloudflare, and the sentence must not lie.
+ */
+@Composable
+private fun BlockedBySiteNotice(cloudflare: Boolean, onOpenLink: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.reader_blocked_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(
+                    if (cloudflare) {
+                        R.string.reader_blocked_message_cloudflare
+                    } else {
+                        R.string.reader_blocked_message
+                    }
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = onOpenLink) {
+                Text(text = stringResource(R.string.reader_open_in_browser))
+            }
+        }
     }
 }
 

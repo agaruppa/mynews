@@ -11,25 +11,30 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.articles.SortOrder
 import kotlinx.coroutines.flow.first
+import java.time.OffsetDateTime
 
 class PresentedArticles(
     val filter: ArticleFilter,
     val sortOrder: SortOrder,
-    val items: LazyPagingItems<Article>,
+    val since: OffsetDateTime,
+    val items: LazyPagingItems<ArticleItem>,
 )
 
 @Composable
 fun rememberPresentedArticles(page: ArticleListPage): PresentedArticles {
     val items = key(page) { page.articles.collectAsLazyPagingItems() }
-    var presented by remember { mutableStateOf(PresentedArticles(page.filter, page.sortOrder, items)) }
+    var presented by remember {
+        mutableStateOf(
+            PresentedArticles(page.filter, page.sortOrder, page.since, items)
+        )
+    }
 
     LaunchedEffect(items) {
         snapshotFlow { items.loadState.refresh }.first { it !is LoadState.Loading }
-        presented = PresentedArticles(page.filter, page.sortOrder, items)
+        presented = PresentedArticles(page.filter, page.sortOrder, page.since, items)
     }
 
     return presented

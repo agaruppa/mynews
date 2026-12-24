@@ -18,25 +18,23 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
+import com.capyreader.app.ui.articles.ArticleItem
+import com.jocmp.capy.Article
 import com.capyreader.app.ui.articles.ArticleRowOptions
 import com.capyreader.app.ui.articles.FeedOverScrollBox
 import com.capyreader.app.ui.articles.NewArticlesButton
+import com.capyreader.app.ui.articles.NoteFilterSettings
 import com.capyreader.app.ui.articles.list.ArticleRowSwipeBox
+import com.capyreader.app.ui.articles.drawnRowIndex
 import com.capyreader.app.ui.articles.rememberCurrentTime
+import com.capyreader.app.ui.articles.positionsVisibleForNotes
 import com.capyreader.app.ui.isExpanded
-import com.jocmp.capy.Article
 import com.jocmp.capy.MarkRead
 
 /**
@@ -47,23 +45,25 @@ import com.jocmp.capy.MarkRead
  */
 @Composable
 fun MagazineArticleList(
-    articles: LazyPagingItems<Article>,
+    articles: LazyPagingItems<ArticleItem>,
+    noteFilter: NoteFilterSettings = NoteFilterSettings(),
     gridState: LazyGridState,
     selectedArticleKey: String?,
     options: ArticleRowOptions,
     dimReadArticles: Boolean,
     contentPadding: PaddingValues,
-    onSelect: (Article) -> Unit,
+    onSelect: (ArticleItem) -> Unit,
     onMarkAllRead: (MarkRead) -> Unit,
     enableMarkReadOnScroll: Boolean = false,
     showNewArticles: Boolean = false,
     scrollToTop: () -> Unit = {},
 ) {
     val currentTime = rememberCurrentTime()
+    // The same rows the note filter lets through as in the plain list: the hidden cards are dropped
+    // whole, and a grid of nothing but hidden notes comes back as it is.
+    val positions = articles.positionsVisibleForNotes(noteFilter)
     val articleOptions = options.copy(dim = dimReadArticles)
     val columns = if (isExpanded()) WIDE_COLUMNS else COMPACT_COLUMNS
-    val localDensity = LocalDensity.current
-    var gridHeight by remember { mutableStateOf(0.dp) }
     val gridPadding = PaddingValues(
         start = GRID_HORIZONTAL_PADDING,
         end = GRID_HORIZONTAL_PADDING,
@@ -79,39 +79,45 @@ fun MagazineArticleList(
                 contentPadding = gridPadding,
                 horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
                 verticalArrangement = Arrangement.spacedBy(GRID_GAP),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { coordinates ->
-                        gridHeight = with(localDensity) { coordinates.size.height.toDp() }
-                    },
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(
-                    count = articles.itemCount,
-                    key = articles.itemKey { it.id },
-                    span = { index ->
-                        if (magazineHeroSpan(index)) {
+                    count = positions.size,
+                    key = { position ->
+                        // The snapshot may have lost the card since the measure, so the index is
+                        // checked against it before the card is read (see [drawnRowIndex]).
+                        val article = drawnRowIndex(positions, position, articles.itemCount)
+                            ?.let { index -> articles[index] }
+
+                        article?.id ?: "placeholder-$position"
+                    },
+                    span = { position ->
+                        val index = drawnRowIndex(positions, position, articles.itemCount)
+
+                        if (index != null && magazineHeroSpan(index)) {
                             GridItemSpan(maxLineSpan)
                         } else {
                             GridItemSpan(1)
                         }
                     },
-                ) { index ->
-                    val item = articles[index]
-                    val hero = magazineHeroSpan(index)
+                ) { position ->
+                    val index = drawnRowIndex(positions, position, articles.itemCount)
+                    val item = index?.let { articleIndex -> articles[articleIndex] }
+                    val hero = index?.let { magazineHeroSpan(it) } ?: false
 
                     Box(Modifier.animateItem()) {
-                        if (item == null) {
+                        if (item == null || index == null) {
                             PlaceholderMagazineCard(hero = hero)
                         } else {
                             // Same swipe box as a list row: the swipe options themselves are
                             // resolved from the article inside it.
-                            ArticleRowSwipeBox(article = item) {
+                            ArticleRowSwipeBox(article = item.article) {
                                 MagazineCoverCard(
-                                    article = item,
+                                    item = item,
                                     index = index,
                                     hero = hero,
                                     selected = selectedArticleKey == item.id,
-                                    dim = item.read && articleOptions.dim,
+                                    dim = item.article.read && articleOptions.dim,
                                     options = articleOptions,
                                     currentTime = currentTime,
                                     onSelect = { onSelect(item) },
@@ -122,13 +128,15 @@ fun MagazineArticleList(
                     }
                 }
 
+                // 0.5.46: the footer is a fixed 160 dp strip with its line at the top, not a whole
+                // screen of nothing under the last row of cards (see [FeedOverScrollBox]).
                 if (enableMarkReadOnScroll && articles.itemCount > 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        FeedOverScrollBox(height = gridHeight)
+                        FeedOverScrollBox()
                     }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Spacer(Modifier.height(120.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }

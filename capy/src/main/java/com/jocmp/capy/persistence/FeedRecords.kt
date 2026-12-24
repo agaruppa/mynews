@@ -205,6 +205,7 @@ internal class FeedRecords(private val database: Database) {
         etag: String? = null,
         lastModified: String? = null,
         conditionalGetRefreshedAt: Long? = null,
+        dailyQuota: Long = 0,
         folderName: String? = "",
         expanded: Boolean? = false,
     ) = Feed(
@@ -224,6 +225,7 @@ internal class FeedRecords(private val database: Database) {
         priority = FeedPriority.parse(priority),
         showUnreadBadge = showUnreadBadge,
         isReadLater = readLater,
+        dailyQuota = dailyQuota.toInt(),
     )
 
     companion object {

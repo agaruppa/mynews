@@ -8,7 +8,17 @@ import java.io.File
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
-private const val TIMEOUT_SECONDS = 30L
+private const val CONNECT_TIMEOUT_SECONDS = 10L
+private const val READ_TIMEOUT_SECONDS = 20L
+private const val WRITE_TIMEOUT_SECONDS = 20L
+
+// 0.5.49: a whole call, not one socket read. connect/read/write bound a single step each, so a feed
+// that trickled bytes (or a redirect chain, or a retry inside OkHttp) could hold a fetch slot for
+// minutes with every individual timeout happy. A refresh pass over 68 channels keeps a slot of the
+// 8-permit semaphore busy for that whole time, and the owner sees a five minute manual refresh. The
+// call timeout is the ceiling for one feed: past 30 s that feed fails, its slot is released and the
+// rest of the pass finishes.
+private const val CALL_TIMEOUT_SECONDS = 30L
 
 fun baseHttpClient() = baseHttpClientBuilder().build()
 
@@ -16,9 +26,10 @@ private fun baseHttpClientBuilder() =
     OkHttpClient
         .Builder()
         .addInterceptor(UserAgentInterceptor())
-        .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
 fun httpClientBuilder(cachePath: URI) =
     baseHttpClientBuilder()

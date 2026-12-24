@@ -1,0 +1,1 @@
+The interface got a new look: Inter, the face the reader already uses, is now the face of the whole app, and the corners are a little softer.

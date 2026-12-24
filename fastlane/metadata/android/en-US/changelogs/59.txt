@@ -1,0 +1,1 @@
+Daily quota is now stored per article and recalculated one channel-day at a time: a new article shows up as soon as it is downloaded, not at the end of the whole pass. Unstarring an article no longer hides it, and starring one gives its slot back.

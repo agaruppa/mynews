@@ -214,7 +214,6 @@
     <string name="after_read_all_behavior_open_next_feed">打开下一个订阅源</string>
     <string name="full_content_error_missing_response">获取文章失败</string>
     <string name="full_content_error_generic">解析文章失败</string>
-    <string name="full_content_error_forbidden">获取被网站阻止</string>
     <string name="after_read_all_behavior_label">全部读完后</string>
     <string name="after_read_all_behavior_open_drawer">打开抽屉式导航栏</string>
     <string name="settings_donate_button">捐赠</string>

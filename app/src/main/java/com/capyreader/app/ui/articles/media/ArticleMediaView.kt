@@ -48,10 +48,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil3.request.ImageRequest
+import com.capyreader.app.R
 import com.capyreader.app.common.Media
 import com.capyreader.app.common.MediaItem
 import com.capyreader.app.preferences.AppPreferences
@@ -379,8 +381,11 @@ private fun NavigationArrow(
                         ArrowDirection.Right -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
                     },
                     contentDescription = when (direction) {
-                        ArrowDirection.Left -> "Previous image"
-                        ArrowDirection.Right -> "Next image"
+                        ArrowDirection.Left ->
+                            stringResource(R.string.image_previous_content_description)
+
+                        ArrowDirection.Right ->
+                            stringResource(R.string.image_next_content_description)
                     },
                     tint = Color.White,
                     modifier = Modifier.size(32.dp)

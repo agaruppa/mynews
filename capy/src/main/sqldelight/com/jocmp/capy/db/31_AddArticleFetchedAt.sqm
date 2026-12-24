@@ -1,0 +1,13 @@
+-- The journal issue is cut by arrival, not by the calendar: an article belongs to the current issue
+-- when it came into the database at its feed's last refresh. That needs an arrival stamp on the
+-- article, so `fetched_at` (epoch millis) is added here and written on every insert.
+--
+-- Decision for rows that were already stored: they have no arrival stamp of their own, so the
+-- publication date stands in for it (published_at is stored in seconds, hence the ×1000; an article
+-- with no date at all gets 0). Nothing is deleted and no row is left with a NULL stamp, so an old
+-- database opens and the limit has something to compare against.
+ALTER TABLE articles ADD COLUMN fetched_at INTEGER;
+
+UPDATE articles SET fetched_at = COALESCE(published_at, 0) * 1000;
+
+CREATE INDEX articles_feed_id_fetched_at_index ON articles(feed_id, fetched_at);

@@ -12,8 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +45,7 @@ import com.capyreader.app.common.ImagePreview
 import com.capyreader.app.common.RowItem
 import com.capyreader.app.preferences.AfterReadAllBehavior
 import com.capyreader.app.preferences.AppTheme
+import com.capyreader.app.preferences.ArticleListGrouping
 import com.capyreader.app.preferences.ArticleListVerticalSwipe
 import com.capyreader.app.preferences.BackAction
 import com.capyreader.app.preferences.BadgeStyle
@@ -59,6 +67,7 @@ import com.capyreader.app.ui.theme.LocalAppTheme
 import java.lang.String.CASE_INSENSITIVE_ORDER
 import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
+import com.capyreader.app.ui.articles.MarkReadOnOpen
 
 @Composable
 fun ArticleListPreviewRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
@@ -166,6 +175,36 @@ fun ImagePreviewRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
 }
 
 @Composable
+fun ArticleListGroupingRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
+    PreferenceSelect(
+        selected = viewModel.articleListGrouping,
+        update = viewModel::updateArticleListGrouping,
+        options = ArticleListGrouping.entries,
+        label = R.string.article_list_grouping_label,
+        optionText = { stringResource(it.translationKey) },
+    )
+}
+
+private val JournalPerFeedLimitSteps = listOf(0, 1, 2, 3, 5, 10, 20)
+
+@Composable
+fun JournalPerFeedLimitRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
+    PreferenceSelect(
+        selected = viewModel.journalPerFeedLimit,
+        update = viewModel::updateJournalPerFeedLimit,
+        options = JournalPerFeedLimitSteps,
+        label = R.string.article_list_journal_limit_label,
+        optionText = {
+            if (it <= 0) {
+                stringResource(R.string.article_list_journal_limit_none)
+            } else {
+                stringResource(R.string.article_list_journal_limit_one, it)
+            }
+        },
+    )
+}
+
+@Composable
 fun MagazineLayoutRow(viewModel: DisplaySettingsViewModel = koinViewModel()) {
     RowItem {
         TextSwitch(
@@ -235,6 +274,21 @@ fun MarkReadOnScrollRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
     }
 }
 
+/**
+ * When opening an article marks it read. Separate from the scroll switch: one decides what a tap
+ * on the list does, this one decides what the reader itself does.
+ */
+@Composable
+fun MarkReadOnOpenRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
+    PreferenceSelect(
+        selected = viewModel.markReadOnOpen,
+        update = viewModel::updateMarkReadOnOpen,
+        options = MarkReadOnOpen.entries,
+        label = R.string.settings_mark_read_on_open,
+        optionText = { stringResource(it.translationKey) }
+    )
+}
+
 @Composable
 fun ConfirmMarkAllReadRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
     RowItem {
@@ -282,8 +336,98 @@ fun FiltersRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
         add = viewModel::addFilterKeyword,
     )
 
-    CompositionLocalProvider(LocalFilterKeywords provides filterKeywords) {
-        FiltersItem()
+    // One root, because the registry renders a setting inside a Box: two roots would stack on top
+    // of each other instead of one under the other.
+    Column {
+        CompositionLocalProvider(LocalFilterKeywords provides filterKeywords) {
+            FiltersItem()
+        }
+
+        IncomingCleanerSection(
+            viewModel = viewModel,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+    }
+}
+
+@Composable
+fun IncomingCleanerSection(
+    viewModel: GeneralSettingsViewModel = koinViewModel(),
+    modifier: Modifier = Modifier,
+) {
+    // The section title gets its 16 dp from FormSection, the rows get theirs from RowItem: no
+    // horizontal padding here, or the title would sit 32 dp in, unlike "Breaking news".
+    FormSection(modifier = modifier, title = stringResource(R.string.settings_cleaner_title)) {
+        RowItem {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextSwitch(
+                    onCheckedChange = viewModel::updateCleanerEnabled,
+                    checked = viewModel.cleanerEnabled,
+                    title = stringResource(R.string.settings_cleaner_enabled)
+                )
+                TextSwitch(
+                    onCheckedChange = viewModel::updateCleanerDefaultKeywords,
+                    checked = viewModel.cleanerDefaultKeywords,
+                    title = stringResource(R.string.settings_cleaner_default_keywords),
+                    enabled = viewModel.cleanerEnabled
+                )
+                CleanerNumberField(
+                    value = viewModel.cleanerMaxAgeDays,
+                    onValueChange = viewModel::updateCleanerMaxAgeDays,
+                    label = stringResource(R.string.settings_cleaner_max_age_days),
+                    enabled = viewModel.cleanerEnabled
+                )
+                CleanerNumberField(
+                    value = viewModel.cleanerMaxPerSync,
+                    onValueChange = viewModel::updateCleanerMaxPerSync,
+                    label = stringResource(R.string.settings_cleaner_max_per_sync),
+                    enabled = viewModel.cleanerEnabled
+                )
+                CleanerNumberField(
+                    value = viewModel.cleanerTitleMaxLength,
+                    onValueChange = viewModel::updateCleanerTitleMaxLength,
+                    label = stringResource(R.string.settings_cleaner_title_max_length),
+                    enabled = viewModel.cleanerEnabled
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanerNumberField(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    label: String,
+    enabled: Boolean,
+) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            // No maxLines: a large font wraps the label instead of squeezing it next to the field.
+            text = label,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 8.dp)
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { input ->
+                text = input.filter { it.isDigit() }.take(4)
+                text.toIntOrNull()?.let(onValueChange)
+            },
+            singleLine = true,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .widthIn(min = 72.dp, max = 112.dp)
+                .padding(vertical = 8.dp)
+        )
     }
 }
 

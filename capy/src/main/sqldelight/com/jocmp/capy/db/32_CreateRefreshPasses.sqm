@@ -1,0 +1,16 @@
+-- The journal issue is cut by the start of a channel's own last refresh pass, not by one moment
+-- for the whole database: refreshing one channel must not push the other channels out of the issue,
+-- and no pass at all must not leave the issue empty. The stamp therefore lives per channel, keyed
+-- by the feed, and a feed's row is replaced on every pass that covers it.
+--
+-- Why this is an edit of 32 rather than a new 33: 32 has never shipped in a build, so no database
+-- carries the one-row shape; rewriting it keeps one honest definition of the table instead of a
+-- create-then-alter pair that describes a shape nobody ever had.
+CREATE TABLE refresh_passes (
+  feed_id TEXT NOT NULL PRIMARY KEY,
+  started_at INTEGER NOT NULL
+);
+
+-- The boundary query joins every article to its own feed's stamp, which the (feed_id, fetched_at)
+-- index cannot serve; this one keeps the lookup off a full table scan.
+CREATE INDEX articles_fetched_at_index ON articles(fetched_at);

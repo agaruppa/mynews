@@ -17,6 +17,7 @@ class FeedRefresher(
     private val appContext: Context,
     private val notificationHelper: NotificationHelper,
     private val appPreferences: AppPreferences,
+    private val thumbnailPrefetch: ThumbnailPrefetch,
 ): KoinComponent {
     suspend fun refresh() {
         if (appPreferences.refreshOnWiFiOnly.get() && !appContext.isOnWifi()) {
@@ -30,6 +31,9 @@ class FeedRefresher(
             account.refresh()
             notificationHelper.notify(since = since)
             WidgetUpdater.update(appContext)
+            // Warm the list's thumbnails now, so they are there when the section is opened. Runs
+            // on its own scope and never delays the refresh.
+            thumbnailPrefetch.prefetchAsync()
         }
     }
 }

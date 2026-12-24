@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.miniflux
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.orThrow
@@ -52,13 +54,23 @@ internal class MinifluxAccountDelegate(
     private val feedRecords = FeedRecords(database)
     private val taggingRecords = TaggingRecords(database)
 
-    override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
+    override suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime?,
+        onProgress: () -> Unit,
+    ): Result<Unit> {
         val startedAt = TimeHelpers.nowUTC()
 
         return try {
+            // The moment this pass began, taken before the first article is fetched: every article
+            // the pass brings arrives at or after it, and the mark is committed at the end only for
+            // the channels the pass really brought something to (see `commitRefreshPass`).
+            val passStartedAt = TimeHelpers.nowUTC().toInstant().toEpochMilli()
+
             refreshIntegrationStatus()
             refreshFeeds()
             refreshArticles(cutoffDate = cutoffDate)
+            markPass(passStartedAt = passStartedAt)
             preferences.touchLastRefreshedAt(startedAt)
 
             Result.success(Unit)
@@ -435,7 +447,33 @@ internal class MinifluxAccountDelegate(
         }
     }
 
+    /**
+     * The pass mark of the channels this pass covers. Every channel of the account is covered by an
+     * aggregate refresh, so the same stamp is offered to all of them, but only the channels the pass
+     * really brought at least one new article to keep it: a pass that comes back with nothing leaves
+     * the marks — and the journal issue — where they were.
+     */
+    private fun markPass(passStartedAt: Long) {
+        val feedIDs = database.feedsQueries.all().executeAsList().map { it.id }
+
+        articleRecords.commitRefreshPass(
+            feedIDs = feedIDs,
+            startedAtMillis = passStartedAt,
+        )
+    }
+
     private fun saveEntries(entries: List<Entry>, cutoffDate: ZonedDateTime?) {
+        // Arrival stamp of the whole batch, taken once before the loop: every entry this pass
+        // saves shares it, so the journal issue cuts the pass as one batch instead of keeping only
+        // the entries that happened to be written in the newest millisecond (see
+        // `journalCurrentBatch`).
+        val fetchedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli()
+
+        // 0.5.51: the quota buckets this batch lands in — the channel and the local day of
+        // each article it stores — are ranked inside this same transaction, so a new
+        // article is visible the moment it is stored.
+        val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
         database.transactionWithErrorHandling {
             entries.forEach { entry ->
                 val updated = TimeHelpers.nowUTC()
@@ -457,9 +495,13 @@ internal class MinifluxAccountDelegate(
                 val imageURL = MinifluxEnclosureParsing.parsedImageURL(entry)
                 val enclosures = entry.enclosures.orEmpty()
 
+                val feedID = entry.feed_id.toString()
+                val quotaDay = quotaDayFor(publishedAt = publishedAt)
+                quotaBuckets.getOrPut(feedID) { mutableSetOf() }.add(quotaDay)
+
                 database.articlesQueries.create(
                     id = articleID,
-                    feed_id = entry.feed_id.toString(),
+                    feed_id = feedID,
                     title = entry.title.stripTitleMarkup(),
                     author = entry.author,
                     content_html = entry.content,
@@ -468,7 +510,9 @@ internal class MinifluxAccountDelegate(
                     summary = ContentFormatter.summary(entry.content),
                     image_url = imageURL,
                     published_at = publishedAt,
+                    fetched_at = fetchedAtMillis,
                     enclosure_type = enclosures.firstOrNull()?.mime_type,
+                    quota_day = quotaDay,
                 )
 
                 articleRecords.createStatus(
@@ -487,6 +531,8 @@ internal class MinifluxAccountDelegate(
                     )
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

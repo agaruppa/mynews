@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.RadioButton
@@ -34,8 +35,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.capyreader.app.R
+import com.capyreader.app.common.RowItem
 import com.capyreader.app.ui.articles.media.ListItemDisabledLabelTextOpacity
 import com.capyreader.app.ui.components.DialogCard
+import com.capyreader.app.ui.components.SettingsRow
 import com.capyreader.app.ui.theme.CapyTheme
 
 @Composable
@@ -52,26 +55,19 @@ fun <T> PreferenceSelect(
     val (isOpen, setOpen) = remember { mutableStateOf(false) }
 
     val dismiss = { setOpen(false) }
-    val defaults = ListItemDefaults.colors()
-    val colors = ListItemDefaults.colors(
-        headlineColor = if (enabled) defaults.contentColor else defaults.disabledContentColor,
-        supportingColor = if (enabled) defaults.supportingContentColor else defaults.disabledSupportingTextColor,
-        containerColor = MaterialTheme.colorScheme.background,
-    )
-
-    Box(
-        Modifier
-            .clickable {
-                setOpen(true)
-            }
-    ) {
-        ListItem(
-            colors = colors,
-            headlineContent = { Text(stringResource(label)) },
-            supportingContent = {
-                Text(optionText(selected))
+    RowItem {
+        SettingsRow(
+            title = stringResource(label),
+            subtitle = optionText(selected),
+            enabled = enabled,
+            onClick = { setOpen(true) },
+            trailingContent = trailingContent ?: {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             },
-            trailingContent = trailingContent
         )
     }
 

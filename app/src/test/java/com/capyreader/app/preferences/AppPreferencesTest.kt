@@ -4,7 +4,11 @@ import androidx.preference.PreferenceManager
 import com.jocmp.capy.ArticleStatus
 import com.jocmp.capy.articles.SortOrder
 import org.junit.After
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,5 +73,44 @@ class AppPreferencesTest {
             SortOrder.NEWEST_FIRST,
             appPreferences.articleListOptions.getSortOrder(ArticleStatus.STARRED).get()
         )
+    }
+
+    @Test
+    fun `pinned folders defaults to empty string`() {
+        assertEquals("", appPreferences.pinnedFolderTitles.get())
+    }
+
+    @Test
+    fun `pinned folders migrates legacy StringSet to JSON and deletes legacy key`() {
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication())
+            .edit()
+            .putStringSet("pinned_folder_titles", setOf("Folder A", "Folder B"))
+            .commit()
+
+        val raw = appPreferences.pinnedFolderTitles.get()
+        val decoded = runCatching { Json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+
+        assertEquals(2, decoded.size)
+        assertTrue(decoded.contains("Folder A"))
+        assertTrue(decoded.contains("Folder B"))
+
+        val legacyKeyExists = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication())
+            .contains("pinned_folder_titles")
+        assertFalse("Legacy key must be deleted after migration", legacyKeyExists)
+    }
+
+    @Test
+    fun `pinned folders does not overwrite existing JSON during legacy migration`() {
+        val existing = listOf("Custom Order 1", "Custom Order 2")
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication())
+            .edit()
+            .putString("pinned_folders_json", Json.encodeToString(existing))
+            .putStringSet("pinned_folder_titles", setOf("Ignored Old Folder"))
+            .commit()
+
+        val raw = appPreferences.pinnedFolderTitles.get()
+        val decoded = runCatching { Json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+
+        assertEquals(existing, decoded)
     }
 }

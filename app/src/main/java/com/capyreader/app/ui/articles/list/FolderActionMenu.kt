@@ -23,6 +23,10 @@ fun FolderActionMenu(
     showMarkAllRead: Boolean = true,
     expanded: Boolean,
     source: Source,
+    isPinned: Boolean = false,
+    onPin: (() -> Unit)? = null,
+    onUnpin: (() -> Unit)? = null,
+    canPin: Boolean = true,
 ) {
     val editSuccessMessage = stringResource(R.string.folder_action_edit_success)
     val editErrorMessage = stringResource(R.string.folder_action_edit_error)
@@ -53,6 +57,28 @@ fun FolderActionMenu(
                 }
             )
             HorizontalDivider()
+        }
+        if (isPinned && onUnpin != null) {
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(R.string.folder_action_unpin))
+                },
+                onClick = {
+                    onUnpin()
+                    onDismissMenuRequest()
+                }
+            )
+        } else if (!isPinned && onPin != null) {
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(R.string.folder_action_pin))
+                },
+                enabled = canPin,
+                onClick = {
+                    onPin()
+                    onDismissMenuRequest()
+                }
+            )
         }
         DropdownMenuItem(
             text = {

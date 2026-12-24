@@ -3,6 +3,7 @@ package com.jocmp.capy.accounts.local
 import com.jocmp.capy.Enclosure
 import com.jocmp.capy.common.optionalURL
 import com.jocmp.capy.common.stripTitleMarkup
+import com.jocmp.capy.common.unescapingHTMLEntities
 import com.jocmp.capy.common.unescapingHTMLCharacters
 import com.jocmp.capy.common.unwrapCDATA
 import com.jocmp.rssparser.model.RssItem
@@ -86,7 +87,7 @@ internal class ParsedItem(private val item: RssItem, private val siteURL: String
     }
 
     private fun cleanedURL(inputURL: String?): URL? {
-        val url = inputURL.orEmpty()
+        val url = inputURL.orEmpty().unescapingHTMLEntities
 
         if (url.isBlank()) {
             return null

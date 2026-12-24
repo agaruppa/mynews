@@ -1,13 +1,16 @@
 package com.capyreader.app.ui.accounts
 
 import android.app.Activity
+import android.content.Context
 import android.security.KeyChain
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.capyreader.app.R
 import com.capyreader.app.loadAccountModules
+import com.capyreader.app.maintenance.MaintenanceScheduler
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.refresher.RefreshScheduler
 import com.jocmp.capy.AccountManager
@@ -29,6 +32,8 @@ class LoginViewModel(
     private val appPreferences: AppPreferences,
     private val clientCertManager: ClientCertManager,
     private val refreshScheduler: RefreshScheduler,
+    private val maintenanceScheduler: MaintenanceScheduler,
+    private val context: Context,
 ) : ViewModel() {
     private var _username by mutableStateOf("")
     private var _password by mutableStateOf("")
@@ -158,11 +163,12 @@ class LoginViewModel(
         loadAccountModules()
 
         refreshScheduler.initialize()
+        maintenanceScheduler.initialize()
     }
 
     private fun selectAccount(id: String) {
         appPreferences.accountID.set(id)
     }
 
-    private fun loginError() = Error("Error logging in")
+    private fun loginError() = Error(context.getString(R.string.login_error_failed))
 }

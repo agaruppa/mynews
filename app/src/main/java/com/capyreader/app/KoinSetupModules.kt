@@ -1,5 +1,6 @@
 package com.capyreader.app
 
+import com.capyreader.app.maintenance.maintenanceModule
 import com.capyreader.app.refresher.refresherModule
 import com.capyreader.app.ui.accounts.loginModule
 import com.capyreader.app.ui.articles.articlesModule
@@ -9,7 +10,7 @@ import org.koin.core.context.loadKoinModules
 import org.koin.core.context.unloadKoinModules
 
 fun KoinApplication.setupCommonModules() {
-    modules(common, loginModule)
+    modules(common, loginModule, maintenanceModule)
 }
 
 fun loadAccountModules() {

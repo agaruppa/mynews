@@ -28,6 +28,13 @@ import com.capyreader.app.ui.components.readAction
 import com.capyreader.app.ui.components.starAction
 import com.capyreader.app.ui.fixtures.ArticleSample
 import com.jocmp.capy.Article
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.capyreader.app.ui.articles.LocalNoteFilterScope
+import com.capyreader.app.ui.articles.NoteFilterActions
+import com.capyreader.app.ui.articles.rememberNoteFilterActions
+import com.capyreader.app.ui.articles.showNoteFilterMessage
+import com.capyreader.app.ui.components.LocalSnackbarHost
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.MarkRead.After
 import com.jocmp.capy.MarkRead.Before
@@ -45,6 +52,13 @@ fun ArticleActionMenu(
     onDismissRequest: () -> Unit = {},
 ) {
     val unreadCount = LocalUnreadCount.current
+    val snackbar = LocalSnackbarHost.current
+    // The snackbar must outlive the row: a tap on "hide notes like this" drops the row out of the
+    // composition at once, so its own scope is cancelled with it and the undo would never show.
+    val rowScope = rememberCoroutineScope()
+    val scope = LocalNoteFilterScope.current ?: rowScope
+    val noteFilterActions = rememberNoteFilterActions()
+    val undoLabel = stringResource(R.string.article_note_filter_undo)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onDismissRequest() },
@@ -52,6 +66,20 @@ fun ArticleActionMenu(
     ) {
         ToggleStarMenuItem(onDismissRequest, article)
         ToggleReadMenuItem(onDismissRequest, article)
+        NoteFilterMenuItem(
+            article = article,
+            onDismissRequest = onDismissRequest,
+            onMessage = { message, previous ->
+                scope.launch {
+                    snackbar.showNoteFilterMessage(
+                        message = message,
+                        undoLabel = undoLabel,
+                        previous = previous,
+                        actions = noteFilterActions,
+                    )
+                }
+            },
+        )
         if (showSaveForLater) {
             SaveForLaterMenuItem(onDismissRequest, article, onSaveForLater)
         }

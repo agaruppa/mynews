@@ -11,6 +11,8 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.capyreader.app.R
 import kotlinx.parcelize.Parcelize
@@ -35,6 +37,11 @@ sealed class SettingsPanel(@StringRes val title: Int) {
     }
 
     @Parcelize
+    data object Ai : SettingsPanel(title = R.string.settings_ai_title), Parcelable {
+        override fun icon() = Icons.Rounded.Translate
+    }
+
+    @Parcelize
     data object Display : SettingsPanel(title = R.string.settings_panel_display_title), Parcelable {
         override fun icon() = Icons.Rounded.Palette
     }
@@ -42,6 +49,11 @@ sealed class SettingsPanel(@StringRes val title: Int) {
     @Parcelize
     data object Notifications : SettingsPanel(title = R.string.settings_panel_notifications_title), Parcelable {
         override fun icon() = Icons.Rounded.Notifications
+    }
+
+    @Parcelize
+    data object Maintenance : SettingsPanel(title = R.string.settings_maintenance_title), Parcelable {
+        override fun icon() = Icons.Rounded.Refresh
     }
 
     @Parcelize
@@ -65,8 +77,10 @@ sealed class SettingsPanel(@StringRes val title: Int) {
                 Account,
                 ArticleList,
                 Reader,
+                Ai,
                 Display,
                 Notifications,
+                Maintenance,
                 Advanced,
                 About,
             )

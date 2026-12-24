@@ -1,0 +1,3 @@
+The journal issue scrolls smoothly again: each card's cover is drawn in one layer, decoded at the size it is shown and its menu is built only when it is opened. The card looks the same.
+The list no longer ends in a screen of nothing: the "All caught up!" line now sits right under the last card.
+Mark-read-on-scroll now marks the last screen of articles too, in the list and in the magazine grid.

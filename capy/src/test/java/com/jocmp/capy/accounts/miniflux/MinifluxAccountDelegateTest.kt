@@ -225,7 +225,14 @@ class MinifluxAccountDelegateTest {
 
         val articles = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
 
         val taggedNames = database

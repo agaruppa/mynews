@@ -6,6 +6,7 @@ import com.jocmp.capy.Account
 import com.jocmp.capy.AccountManager
 import com.jocmp.capy.DatabaseProvider
 import com.jocmp.capy.db.Database
+import com.jocmp.capy.persistence.TranslationRecords
 import org.koin.dsl.module
 
 val accountModule = module {
@@ -19,4 +20,5 @@ val accountModule = module {
         )!!
     }
     single<NotificationHelper> { NotificationHelper(account = get(), applicationContext = get()) }
+    single { TranslationRecords(database = get<Database>()) }
 }

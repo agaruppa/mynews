@@ -45,6 +45,7 @@ import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.ui.accounts.AddAccountScreen
 import com.capyreader.app.ui.accounts.LoginScreen
+import com.capyreader.app.ui.archive.ArchiveScreen
 import com.capyreader.app.ui.articles.ArticleDetailScreen
 import com.capyreader.app.ui.articles.ArticleScreen
 import com.capyreader.app.ui.articles.LocalArticlePaneExpansion
@@ -56,7 +57,9 @@ import com.capyreader.app.ui.articles.rememberArticlePaneExpansion
 import com.capyreader.app.ui.shared.materialSharedAxisXIn
 import com.capyreader.app.ui.shared.materialSharedAxisXOut
 import com.capyreader.app.ui.settings.SettingsScreen
+import com.capyreader.app.ui.settings.panels.SettingsPanel
 import com.capyreader.app.ui.theme.CapyTheme
+import com.capyreader.app.ui.translation.TargetLanguagePrompt
 import com.capyreader.app.unloadAccountModules
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -131,7 +134,7 @@ fun App(
         ) {
           ModalNavigationDrawer(
               drawerState = drawerState,
-              gesturesEnabled = drawerState.isOpen,
+              gesturesEnabled = drawerState.isOpen && !drawerController.isReordering,
               drawerContent = {
                   ModalDrawerSheet { drawerContent?.invoke() }
               },
@@ -173,6 +176,16 @@ fun App(
                             onNavigateBack = { backStack.pop(key) }
                         )
                     }
+                    entry<Route.AiSettings> { key ->
+                        SettingsScreen(
+                            initialPanel = SettingsPanel.Ai,
+                            onRemoveAccount = {
+                                backStack.resetTo(Route.AddAccount)
+                                unloadAccountModules()
+                            },
+                            onNavigateBack = { backStack.pop(key) }
+                        )
+                    }
                     entry<Route.ArticleList>(
                         metadata = ListDetailSceneStrategy.listPane(
                             detailPlaceholder = {
@@ -190,8 +203,19 @@ fun App(
                                 backStack.openArticle(id, searchQuery)
                             },
                             onNavigateToSettings = { backStack.add(Route.Settings) },
+                            onNavigateToArchive = { backStack.add(Route.Archive) },
                             onCloseArticle = { backStack.closeArticle() },
                             selectedArticleID = (backStack.lastOrNull() as? Route.ArticleDetail)?.articleID,
+                        )
+                    }
+                    entry<Route.Archive> { key ->
+                        ArchiveScreen(
+                            onBack = { backStack.pop(key) },
+                            // P14fix2: the route remembers where the article came from, so the
+                            // reader knows it is an archive article and draws no read toggle.
+                            onSelectArticle = { articleID ->
+                                backStack.openArticle(articleID, fromArchive = true)
+                            },
                         )
                     }
                     entry<Route.ArticleDetail>(
@@ -240,10 +264,18 @@ fun App(
                         ArticleDetailScreen(
                             articleID = key.articleID,
                             searchQuery = key.searchQuery,
+                            fromArchive = key.fromArchive,
                             onBackPressed = { backStack.popIf { it is Route.ArticleDetail } },
-                            onSelectArticle = { id -> backStack.openArticle(id, key.searchQuery) },
+                            onSelectArticle = { id ->
+                                backStack.openArticle(
+                                    articleID = id,
+                                    searchQuery = key.searchQuery,
+                                    fromArchive = key.fromArchive,
+                                )
+                            },
                             onSelectMedia = { media -> backStack.add(Route.MediaViewer(media)) },
                             onFullscreenVideo = { uri -> backStack.add(Route.VideoViewer(uri)) },
+                            onOpenAiSettings = { backStack.add(Route.AiSettings) },
                         )
                     }
                     entry<Route.MediaViewer>(
@@ -262,6 +294,11 @@ fun App(
                     }
                 }
             )
+
+            // Asked once, on the first launch with no target language picked: "Переводить на:".
+            // The answer is an explicit code, so no headline is ever counted as translated just
+            // because the phone's own language happens to match it.
+            TargetLanguagePrompt(appPreferences = appPreferences)
           }
           }
         }
@@ -314,11 +351,21 @@ private val HandleEdgeInset = 16.dp
  * Opens an article in the detail pane. If a detail is already on top (reader next/previous), the
  * top entry is replaced so the back stack stays [list, detail] rather than growing per article.
  */
-private fun NavBackStack<NavKey>.openArticle(articleID: String, searchQuery: String? = null) {
+private fun NavBackStack<NavKey>.openArticle(
+    articleID: String,
+    searchQuery: String? = null,
+    fromArchive: Boolean = false,
+) {
+    val detail = Route.ArticleDetail(
+        articleID = articleID,
+        searchQuery = searchQuery,
+        fromArchive = fromArchive,
+    )
+
     if (lastOrNull() is Route.ArticleDetail) {
-        this[lastIndex] = Route.ArticleDetail(articleID, searchQuery)
+        this[lastIndex] = detail
     } else {
-        add(Route.ArticleDetail(articleID, searchQuery))
+        add(detail)
     }
 }
 

@@ -28,7 +28,6 @@ import com.capyreader.app.ui.theme.colorschemes.MonochromeColorScheme
 import com.capyreader.app.ui.theme.colorschemes.NewsprintColorScheme
 import com.capyreader.app.ui.theme.colorschemes.SunsetColorScheme
 import com.capyreader.app.ui.theme.colorschemes.TachiyomiColorScheme
-import com.capyreader.app.ui.theme.colorschemes.applyPureBlack
 
 data class AppThemeState(
     val value: AppTheme = AppTheme.DEFAULT,
@@ -65,6 +64,8 @@ fun CapyTheme(
     CompositionLocalProvider(LocalAppTheme provides AppThemeState(appTheme, isDark)) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = Typography,
+            shapes = Shapes,
             content = content,
         )
     }
@@ -158,4 +159,34 @@ fun findStatusBarColor(
     } else {
         Color.Black
     }
+}
+
+/**
+ * Turns the dark scheme's surfaces pure black for the e-ink mode. It lived in the
+ * `colorschemes` package next to the unused palettes; with those gone it sits here, where its
+ * only caller is.
+ */
+fun ColorScheme.applyPureBlack(pureBlack: Boolean): ColorScheme {
+    if (!pureBlack) return this
+
+    return copy(
+        background = Color.Black,
+        onBackground = Color.White,
+        surface = Color.Black,
+        onSurface = Color.White,
+        surfaceVariant = Color.Black,
+        onSurfaceVariant = Color.White,
+        outline = Color.White,
+        outlineVariant = Color.White,
+        scrim = Color.Black,
+        inverseSurface = Color.White,
+        inverseOnSurface = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceBright = Color.White,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color.Black,
+        surfaceContainer = Color.Black,
+        surfaceContainerHigh = Color.Black,
+        surfaceContainerHighest = Color.Black,
+    )
 }

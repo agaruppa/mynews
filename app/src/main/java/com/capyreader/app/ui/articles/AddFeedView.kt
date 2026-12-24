@@ -58,6 +58,7 @@ fun AddFeedView(
     error: AddFeedResult.Error?,
     condensed: Boolean = true,
     defaultQueryURL: String = "",
+    topicHint: String? = null,
 ) {
     val (queryURL, setQueryURL) = rememberSaveable { mutableStateOf(defaultQueryURL) }
     val (selectedOption, selectOption) = remember { mutableStateOf<FeedOption?>(null) }
@@ -112,6 +113,13 @@ fun AddFeedView(
                 }
             }
         )
+        topicHint?.let { topic ->
+            Text(
+                text = stringResource(R.string.add_feed_topic_hint, topic),
+                style = typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         ChoicesRowVisibility(condensed = condensed, visible = feedChoices.isNotEmpty()) {
             Row(
                 Modifier

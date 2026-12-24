@@ -14,6 +14,7 @@
             <category android:name="android.intent.category.BROWSABLE"/>
             <data android:scheme="https"/>
         </intent>
+        <package android:name="com.google.android.apps.translate"/>
     </queries>
 
     <application
@@ -28,7 +29,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.CapyReader"
+        android:theme="@style/Theme.MyNews"
         tools:targetApi="33">
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"
@@ -38,7 +39,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.CapyReader">
+            android:theme="@style/Theme.MyNews">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -50,7 +51,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data android:scheme="capy" />
+                <data android:scheme="mynews" />
             </intent-filter>
         </activity>
 
@@ -60,7 +61,7 @@
             android:exported="true"
             android:finishOnTaskLaunch="true"
             android:noHistory="true"
-            android:theme="@style/Theme.CapyReader.Translucent">
+            android:theme="@style/Theme.MyNews.Translucent">
             <intent-filter android:label="@string/add_link_title">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -103,7 +104,7 @@
             android:name=".ArticleStatusBroadcastReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.capyreader.ACTION_DISMISS_NOTIFICATION" />
+                <action android:name="com.agaruppa.mynews.ACTION_DISMISS_NOTIFICATION" />
             </intent-filter>
         </receiver>
 

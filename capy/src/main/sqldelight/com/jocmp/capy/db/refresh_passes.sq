@@ -1,0 +1,44 @@
+-- One row per channel: the moment the last refresh pass over that channel that BROUGHT ARTICLES
+-- began. The journal issue is cut per channel by it — an article belongs to the issue of its own
+-- feed when it arrived at or after that feed's mark. The arrival stamp itself stays on the article
+-- (`articles.fetched_at`); this row is a different fact (when the pass over that channel started),
+-- so it lives in its own table.
+--
+-- A pass that comes back with nothing does not write a mark at all (see
+-- `ArticleRecords.commitRefreshPass`): the boundary is the last pass that brought something, so the
+-- issue the owner is reading never turns empty because a refresh found no news, and the archive
+-- never swallows the list for the same reason. A pass over one channel therefore leaves the other
+-- channels' marks — and their issues — untouched.
+--
+-- The table itself is created by `32_CreateRefreshPasses.sqm`: the schema is derived from the
+-- migrations here, so a `CREATE TABLE` in this file would be a second, conflicting definition.
+
+upsert:
+INSERT INTO refresh_passes(
+    feed_id,
+    started_at
+)
+VALUES (:feedID, :startedAt)
+ON CONFLICT(feed_id) DO UPDATE SET started_at = excluded.started_at;
+
+mark:
+SELECT started_at
+FROM refresh_passes
+WHERE feed_id = :feedID;
+
+-- P14: every channel's mark at once. The archive is cut by the same boundary the journal issue uses
+-- -- an article that arrived before its own channel's last pass belongs to the archive -- so it needs
+-- the marks themselves, not only the articles that made it into the current batch: a channel that
+-- was never refreshed in this database has no row here, and its articles are taken as current rather
+-- than as archive.
+--
+-- 0.5.44: a mark that no article backs is not a mark, so it is not returned here either. Version
+-- 0.5.42 wrote a pass stamp for a pass that brought nothing; such a row must not send the channel's
+-- whole history to the archive, so only the marks a channel can back with an article arrived at or
+-- after them are read (the same guard the list queries and `journalCurrentBatch` carry).
+marks:
+SELECT refresh_passes.feed_id, refresh_passes.started_at
+FROM refresh_passes
+WHERE EXISTS (SELECT 1 FROM articles AS arrived
+              WHERE arrived.feed_id = refresh_passes.feed_id
+                AND arrived.fetched_at >= refresh_passes.started_at);

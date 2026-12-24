@@ -66,6 +66,7 @@ class LocalAccountDelegateTest {
     )
 
     private val oldItem = item.copy(
+        title = "Placeholder title",
         description = "Placeholder content",
         content = "Placeholder content",
         link = "https://www.wheresyoured.at/untitled2/",
@@ -93,6 +94,7 @@ class LocalAccountDelegateTest {
         mockkObject(CapyLog)
 
         accountPreferences = AccountPreferences(InMemoryDataStore())
+        accountPreferences.cleanerMaxAgeDays.set(0)
         every { CapyLog.warn(any(), any()) }.returns(Unit)
         every { CapyLog.error(any(), any()) }.returns(Unit)
         every { CapyLog.info(any(), any()) }.returns(Unit)
@@ -118,7 +120,14 @@ class LocalAccountDelegateTest {
 
         val articlesCount = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsOne()
             .COUNT
 
@@ -142,7 +151,14 @@ class LocalAccountDelegateTest {
 
         val articlesCount = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsOne()
             .COUNT
 
@@ -193,7 +209,14 @@ class LocalAccountDelegateTest {
 
         val articlesCount = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsOne()
             .COUNT
 
@@ -236,7 +259,14 @@ class LocalAccountDelegateTest {
 
         val articleCounts = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
         assertTrue(articleCounts.isEmpty())
 
@@ -445,6 +475,99 @@ class LocalAccountDelegateTest {
         val result = rssItemFixture(description = null).summary
 
         assertEquals(expected = null, actual = result)
+    }
+
+    @Test
+    fun refreshAll_skipsDuplicateTitles() = runTest {
+        val first = item.copy(guid = "1", title = "Apple представила iPhone")
+        val duplicate = item.copy(
+            guid = "2",
+            title = " apple представила  IPHONE ",
+            link = "https://www.wheresyoured.at/untitled3/",
+        )
+        val channelWithDuplicates = channel.copy(items = listOf(first, duplicate))
+        coEvery { feedFinder.fetch(url = any()) }.returns(
+            Result.success(RssChannelResult(channel = channelWithDuplicates, conditionalGet = ConditionalGetInfo.EMPTY))
+        )
+
+        FeedFixture(database).create(feedID = channel.link!!)
+
+        delegate.refresh(ArticleFilter.default())
+
+        val titles: List<String> = database.articlesQueries
+            .titlesSince(feedID = channel.link!!, publishedSince = 0L)
+            .executeAsList()
+            .map { it.title.orEmpty() }
+
+        assertEquals(expected = 1, actual = titles.size)
+    }
+
+    @Test
+    fun refreshAll_capsArticlesPerSync() = runTest {
+        val items = (1..3).map { index ->
+            item.copy(guid = "$index", title = "Headline $index", link = "https://example.com/$index")
+        }
+        coEvery { feedFinder.fetch(url = any()) }.returns(
+            Result.success(
+                RssChannelResult(
+                    channel = channel.copy(items = items),
+                    conditionalGet = ConditionalGetInfo.EMPTY
+                )
+            )
+        )
+        accountPreferences.cleanerMaxPerSync.set(2)
+
+        FeedFixture(database).create(feedID = channel.link!!)
+
+        delegate.refresh(ArticleFilter.default())
+
+        val titles: List<String> = database.articlesQueries
+            .titlesSince(feedID = channel.link!!, publishedSince = 0L)
+            .executeAsList()
+            .map { it.title.orEmpty() }
+
+        assertEquals(expected = 2, actual = titles.size)
+    }
+
+    @Test
+    fun refreshAll_skipsArticlesOlderThanCleanerAge() = runTest {
+        mockkObject(TimeHelpers)
+        every { TimeHelpers.nowUTC() }.returns(
+            ZonedDateTime.parse("2026-11-20T12:00:00-00:00")
+        )
+
+        val fresh = item.copy(
+            guid = "fresh",
+            title = "Fresh headline",
+            pubDate = "Fri, 20 Nov 2026 10:00:00 GMT",
+        )
+        val stale = item.copy(
+            guid = "stale",
+            title = "Stale headline",
+            pubDate = "Fri, 18 Sep 2026 10:00:00 GMT",
+            link = "https://www.wheresyoured.at/untitled4/",
+        )
+        coEvery { feedFinder.fetch(url = any()) }.returns(
+            Result.success(
+                RssChannelResult(
+                    channel = channel.copy(items = listOf(fresh, stale)),
+                    conditionalGet = ConditionalGetInfo.EMPTY
+                )
+            )
+        )
+        accountPreferences.cleanerMaxAgeDays.set(30)
+
+        FeedFixture(database).create(feedID = channel.link!!)
+
+        delegate.refresh(ArticleFilter.default())
+
+        val titles: List<String> = database.articlesQueries
+            .titlesSince(feedID = channel.link!!, publishedSince = 0L)
+            .executeAsList()
+            .map { it.title.orEmpty() }
+
+        assertEquals(expected = 1, actual = titles.size)
+        assertEquals(expected = "Fresh headline", actual = titles.single())
     }
 
     private data class TestFeed(

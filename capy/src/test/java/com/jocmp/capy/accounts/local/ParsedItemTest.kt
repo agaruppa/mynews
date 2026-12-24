@@ -171,6 +171,32 @@ class ParsedItemTest {
     }
 
     @Test
+    fun url_withHTMLCharacterReferences() {
+        val item = RssItem.Builder()
+            .link("https://uwimprint.ca/article?p=1&#038;preview=true")
+            .build()
+        val parsedItem = ParsedItem(item, siteURL = "")
+
+        assertEquals(
+            expected = "https://uwimprint.ca/article?p=1&preview=true",
+            actual = parsedItem.url
+        )
+    }
+
+    @Test
+    fun url_withNamedHTMLEntity() {
+        val item = RssItem.Builder()
+            .link("https://uwimprint.ca/article?p=1&amp;preview=true")
+            .build()
+        val parsedItem = ParsedItem(item, siteURL = "")
+
+        assertEquals(
+            expected = "https://uwimprint.ca/article?p=1&preview=true",
+            actual = parsedItem.url
+        )
+    }
+
+    @Test
     fun url_withRelativePathMissingSiteURL() {
         val item = RssItem.Builder().link("/article").build()
         val parsedItem = ParsedItem(item, siteURL = "")

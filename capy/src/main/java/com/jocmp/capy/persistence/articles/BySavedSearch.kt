@@ -6,7 +6,6 @@ import com.jocmp.capy.ArticleStatus
 import com.jocmp.capy.MarkRead
 import com.jocmp.capy.articles.SortOrder
 import com.jocmp.capy.db.Database
-import com.jocmp.capy.persistence.listMapper
 import com.jocmp.capy.persistence.toStatusPair
 import java.time.OffsetDateTime
 
@@ -19,36 +18,41 @@ class BySavedSearch(private val database: Database) {
         limit: Long,
         sortOrder: SortOrder,
         offset: Long,
+        ignoreQuota: Boolean = false,
+        wholeHistory: Boolean = false,
     ): Query<Article> {
         val (read, starred) = status.toStatusPair
-
         val queries = database.articlesBySavedSearchQueries
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
 
         return if (isDescendingOrder(sortOrder)) {
-            queries.allNewestFirst(
+            queries.quotaListNewestFirst(
+                quota = !ignoreQuota,
                 savedSearchID = savedSearchID,
                 query = query,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
                 publishedSince = null,
-                mapper = ::listMapper
+                wholeHistory = wholeHistory,
             )
         } else {
-            queries.allOldestFirst(
+            queries.quotaListOldestFirst(
+                quota = !ignoreQuota,
                 savedSearchID = savedSearchID,
                 query = query,
                 read = read,
                 starred = starred,
                 limit = limit,
                 offset = offset,
-                lastReadAt = mapLastRead(read, since),
-                lastUnstarredAt = mapLastUnstarred(starred, since),
+                lastReadAt = lastReadAt,
+                lastUnstarredAt = lastUnstarredAt,
                 publishedSince = null,
-                mapper = ::listMapper
+                wholeHistory = wholeHistory,
             )
         }
     }
@@ -59,12 +63,14 @@ class BySavedSearch(private val database: Database) {
         range: MarkRead,
         sortOrder: SortOrder,
         query: String?,
+        ignoreQuota: Boolean = false,
+        wholeHistory: Boolean = false,
     ): Query<String> {
         val (_, starred) = status.toStatusPair
-
         val (afterArticleID, beforeArticleID) = range.toPair
 
-        return database.articlesBySavedSearchQueries.findArticleIDs(
+        return database.articlesBySavedSearchQueries.quotaFindArticleIDs(
+            quota = !ignoreQuota,
             savedSearchID = savedSearchID,
             starred = starred,
             afterArticleID = afterArticleID,
@@ -72,6 +78,7 @@ class BySavedSearch(private val database: Database) {
             publishedSince = null,
             newestFirst = isNewestFirst(sortOrder),
             query = query,
+            wholeHistory = wholeHistory,
         )
     }
 
@@ -82,36 +89,41 @@ class BySavedSearch(private val database: Database) {
         since: OffsetDateTime?,
         articleID: String,
         query: String? = null,
+        ignoreQuota: Boolean = false,
+        wholeHistory: Boolean = false,
     ): Pair<String?, String?> {
         val (read, starred) = status.toStatusPair
         val newestFirst = isNewestFirst(sortOrder)
         val queries = database.articlesBySavedSearchQueries
+        val lastReadAt = mapLastRead(read, since)
+        val lastUnstarredAt = mapLastUnstarred(starred, since)
 
-        val findBefore =
-            if (newestFirst) queries::articleBeforeNewestFirst else queries::articleBeforeOldestFirst
-        val findAfter =
-            if (newestFirst) queries::articleAfterNewestFirst else queries::articleAfterOldestFirst
-
-        val previous = findBefore(
-            articleID,
-            savedSearchID,
-            read,
-            mapLastRead(read, since),
-            starred,
-            mapLastUnstarred(starred, since),
-            null,
-            query,
+        val previous = queries.quotaArticleBefore(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            savedSearchID = savedSearchID,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = null,
+            query = query,
         ).executeAsOneOrNull()
 
-        val next = findAfter(
-            articleID,
-            savedSearchID,
-            read,
-            mapLastRead(read, since),
-            starred,
-            mapLastUnstarred(starred, since),
-            null,
-            query,
+        val next = queries.quotaArticleAfter(
+            quota = !ignoreQuota,
+            newestFirst = newestFirst,
+            articleID = articleID,
+            savedSearchID = savedSearchID,
+            read = read,
+            lastReadAt = lastReadAt,
+            wholeHistory = wholeHistory,
+            starred = starred,
+            lastUnstarredAt = lastUnstarredAt,
+            publishedSince = null,
+            query = query,
         ).executeAsOneOrNull()
 
         return previous to next
@@ -121,18 +133,22 @@ class BySavedSearch(private val database: Database) {
         savedSearchID: String,
         status: ArticleStatus,
         query: String?,
-        since: OffsetDateTime?
+        since: OffsetDateTime?,
+        ignoreQuota: Boolean = false,
+        wholeHistory: Boolean = false,
     ): Query<Long> {
         val (read, starred) = status.toStatusPair
 
-        return database.articlesBySavedSearchQueries.countAll(
+        return database.articlesBySavedSearchQueries.quotaCountAll(
+            quota = !ignoreQuota,
             savedSearchID = savedSearchID,
             query = query,
             read = read,
             starred = starred,
             lastReadAt = mapLastRead(read, since),
             lastUnstarredAt = mapLastUnstarred(starred, since),
-            publishedSince = null
+            publishedSince = null,
+            wholeHistory = wholeHistory,
         )
     }
 }

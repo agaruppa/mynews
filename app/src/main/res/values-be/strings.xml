@@ -67,7 +67,6 @@
     <string name="delete_folder_error">Памылка выдалення папкі</string>
     <string name="image_error_text">Памылка загрузкі відарыса</string>
     <string name="full_content_error_missing_response">Не атрымалася атрымаць артыкул</string>
-    <string name="full_content_error_forbidden">Атрыманне заблакіравана сайтам</string>
     <string name="tag_action_edit_error">Памылка абнаўлення тэга</string>
     <string name="widget_headlines_account_error">Спачатку дадайце ўліковы запіс</string>
     <string name="relative_time_just_now">Толькі што</string>

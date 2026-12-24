@@ -4,7 +4,17 @@ import com.jocmp.capy.accounts.AddFeedResult
 import java.time.ZonedDateTime
 
 interface AccountDelegate {
-    suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime? = null): Result<Unit>
+    /**
+     * 0.5.50: [onProgress] is called while a pass over many channels is still running, after a
+     * channel brought something — so the list can show the articles as they arrive instead of
+     * waiting for the slowest channel. The delegate decides how often (see the throttle in
+     * `LocalAccountDelegate`); a delegate that fetches in one request simply never calls it.
+     */
+    suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime? = null,
+        onProgress: () -> Unit = {},
+    ): Result<Unit>
 
     suspend fun markRead(articleIDs: List<String>): Result<Unit>
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="article_junk_keywords" translatable="false">
+        <item>промокод</item>
+        <item>скидк</item>
+        <item>распродаж</item>
+        <item>подешевел</item>
+        <item>черная пятница</item>
+        <item>coupon</item>
+        <item>promo code</item>
+        <item>sale ends</item>
+        <item>deal of the day</item>
+    </string-array>
+</resources>

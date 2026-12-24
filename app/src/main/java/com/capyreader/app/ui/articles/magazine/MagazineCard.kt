@@ -55,7 +55,9 @@ import coil3.compose.AsyncImage
 import com.capyreader.app.R
 import com.capyreader.app.preferences.AppTheme
 import com.capyreader.app.preferences.ThemeMode
+import com.capyreader.app.ui.articles.ArticleItem
 import com.capyreader.app.ui.articles.ArticleRowOptions
+import com.capyreader.app.ui.articles.toItem
 import com.capyreader.app.ui.articles.FaviconBadge
 import com.capyreader.app.ui.articles.StyleProviders
 import com.capyreader.app.ui.articles.list.ArticleActionMenu
@@ -97,7 +99,7 @@ private val CARD_TITLE_STYLE = TextStyle(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MagazineCoverCard(
-    article: Article,
+    item: ArticleItem,
     index: Int,
     hero: Boolean,
     selected: Boolean,
@@ -107,6 +109,7 @@ fun MagazineCoverCard(
     onSelect: () -> Unit,
     onMarkAllRead: (MarkRead) -> Unit = {},
 ) {
+    val article = item.article
     val isMonochrome = LocalAppTheme.current.value == AppTheme.MONOCHROME
     val haptics = LocalHapticFeedback.current
     val (isArticleMenuOpen, setArticleMenuOpen) = remember { mutableStateOf(false) }
@@ -148,6 +151,7 @@ fun MagazineCoverCard(
         ) {
             MagazineCardMedia(
                 article = article,
+                title = item.displayTitle,
                 hero = hero,
                 dim = dim,
                 titleColor = titleColor,
@@ -173,7 +177,7 @@ fun MagazineCoverCard(
                     )
 
                     MagazineCardTitle(
-                        article = article,
+                        title = item.displayTitle,
                         style = CARD_TITLE_STYLE,
                         color = titleColor,
                         maxLines = titleMaxLines,
@@ -218,6 +222,7 @@ fun MagazineCoverCard(
 @Composable
 private fun MagazineCardMedia(
     article: Article,
+    title: String,
     hero: Boolean,
     dim: Boolean,
     titleColor: Color,
@@ -286,7 +291,7 @@ private fun MagazineCardMedia(
                 )
 
                 MagazineCardTitle(
-                    article = article,
+                    title = title,
                     style = HERO_TITLE_STYLE,
                     color = heroTitleColor,
                     maxLines = titleMaxLines,
@@ -360,14 +365,14 @@ private fun MagazineCardMeta(
 
 @Composable
 private fun MagazineCardTitle(
-    article: Article,
+    title: String,
     style: TextStyle,
     color: Color,
     maxLines: Int,
 ) {
-    if (article.title.isNotBlank()) {
+    if (title.isNotBlank()) {
         Text(
-            text = article.title,
+            text = title,
             style = style,
             color = color,
             maxLines = maxLines,
@@ -523,10 +528,10 @@ private fun MagazineCardGallery(appTheme: AppTheme, themeMode: ThemeMode) {
                         listOf(false, true).forEach { read ->
                             listOf(false, true).forEach { selected ->
                                 MagazineCoverCard(
-                                    article = magazinePreviewArticle(
+                                    item = magazinePreviewArticle(
                                         withImage = withImage,
                                         read = read,
-                                    ),
+                                    ).toItem(translated = null),
                                     index = 0,
                                     hero = hero,
                                     selected = selected,

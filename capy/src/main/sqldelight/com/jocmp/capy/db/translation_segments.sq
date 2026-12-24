@@ -1,0 +1,98 @@
+findByHashes:
+SELECT source_hash, translated_html, status
+FROM translation_segments
+WHERE target_language = :targetLanguage
+  AND engine = :engine
+  AND source_hash IN :sourceHashes;
+
+findAnyByHashes:
+SELECT source_hash, engine, translated_html, status
+FROM translation_segments
+WHERE target_language = :targetLanguage
+  AND source_hash IN :sourceHashes;
+
+upsert:
+INSERT INTO translation_segments(
+  source_hash,
+  target_language,
+  article_id,
+  translated_html,
+  engine,
+  created_at,
+  status
+)
+VALUES (
+  :sourceHash,
+  :targetLanguage,
+  :articleID,
+  :translatedHTML,
+  :engine,
+  :createdAt,
+  :status
+)
+ON CONFLICT(source_hash, target_language, engine) DO UPDATE
+SET
+  translated_html = excluded.translated_html,
+  article_id = excluded.article_id,
+  created_at = excluded.created_at,
+  status = excluded.status;
+
+countByArticle:
+SELECT COUNT(*)
+FROM translation_segments
+WHERE article_id = :articleID;
+
+totalBytes:
+SELECT COALESCE(SUM(LENGTH(translated_html)), 0)
+FROM translation_segments;
+
+deleteOlderThan:
+DELETE FROM translation_segments
+WHERE rowid IN (
+  SELECT rowid
+  FROM translation_segments
+  WHERE created_at < :before
+    AND article_id NOT IN (SELECT article_id FROM article_statuses WHERE starred = 1)
+  LIMIT :limit
+);
+
+-- A change counter for the list: the translated titles it shows are re-read when this moves, so a
+-- block the background pass stored appears without restarting the app.
+deleteSegment:
+DELETE FROM translation_segments
+WHERE source_hash = :sourceHash
+  AND target_language = :targetLanguage
+  AND engine = :engine;
+
+countSegments:
+SELECT COUNT(*) FROM translation_segments;
+
+-- The same signal without the full-table count: the newest row's timestamp, served by the
+-- created_at index. O(log n) instead of O(n) on every stored block.
+segmentsVersion:
+SELECT COALESCE(MAX(created_at), 0) FROM translation_segments;
+
+-- Diagnostics (M13): how much translated text the cache holds and how many articles it covers.
+countAll:
+SELECT COUNT(*) FROM translation_segments;
+
+countArticles:
+SELECT COUNT(DISTINCT article_id) FROM translation_segments;
+
+-- 0.5.40: the translation cache as a number the owner can read and act on: how many rows there
+-- are, of which kind, how big, and from when to when.
+countByStatus:
+SELECT status, COUNT(*) AS total FROM translation_segments GROUP BY status;
+
+oldestCreatedAt:
+SELECT COALESCE(MIN(created_at), 0) FROM translation_segments;
+
+newestCreatedAt:
+SELECT COALESCE(MAX(created_at), 0) FROM translation_segments;
+
+-- 0.5.40: the cache is a cache — the two ways to drop it by hand from the settings.
+deleteAll:
+DELETE FROM translation_segments;
+
+deleteByStatus:
+DELETE FROM translation_segments WHERE status = :status;

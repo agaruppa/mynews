@@ -52,6 +52,7 @@ import com.jocmp.mercury.extractors.custom.pagesix.com.PagesixComExtractor
 import com.jocmp.mercury.extractors.custom.pastebin.com.PastebinComExtractor
 import com.jocmp.mercury.extractors.custom.people.com.PeopleComExtractor
 import com.jocmp.mercury.extractors.custom.phpspot.org.PhpspotOrgExtractor
+import com.jocmp.mercury.extractors.custom.pikabu.ru.PikabuRuExtractor
 import com.jocmp.mercury.extractors.custom.pitchfork.com.PitchforkComExtractor
 import com.jocmp.mercury.extractors.custom.polskisamorzad.se.pl.PolskisamorzadSePlExtractor
 import com.jocmp.mercury.extractors.custom.qz.com.QzComExtractor
@@ -191,6 +192,7 @@ import com.jocmp.mercury.extractors.custom.www.wired.com.WiredExtractor
 import com.jocmp.mercury.extractors.custom.www.yahoo.com.YahooExtractor
 import com.jocmp.mercury.extractors.custom.www.yomiuri.co.jp.WwwYomiuriCoJpExtractor
 import com.jocmp.mercury.extractors.custom.www.youtube.com.WwwYoutubeComExtractor
+import com.jocmp.mercury.extractors.custom.yaplakal.com.YaplakalComExtractor
 
 /**
  * Central listing of every custom extractor. Each ported site adds itself
@@ -390,5 +392,7 @@ object AllExtractors {
             WwwCnnComExtractor,
             WwwJalopnikComExtractor,
             WwwThevergeComExtractor,
+            PikabuRuExtractor,
+            YaplakalComExtractor,
         )
 }

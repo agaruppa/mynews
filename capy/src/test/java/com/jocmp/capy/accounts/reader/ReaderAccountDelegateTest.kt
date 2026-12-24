@@ -201,7 +201,14 @@ class ReaderAccountDelegateTest {
 
         val articles = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
 
         val taggedNames = database
@@ -309,7 +316,14 @@ class ReaderAccountDelegateTest {
 
         val unreadArticles = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
 
         assertEquals(expected = 1, actual = unreadArticles.size)
@@ -334,12 +348,12 @@ class ReaderAccountDelegateTest {
             )
         )
 
-        val articles = database
-            .articlesQueries
-            .countAll(read = false, starred = false)
-            .executeAsList()
+        // This refresh has no subscription list behind it, so the feed row itself is absent and
+        // the sidebar count (which joins feeds) has nothing to group. The article is stored all the
+        // same — that is what this test is about.
+        val articles = database.articlesQueries.countArticles().executeAsOne()
 
-        assertEquals(expected = 1, actual = articles.size)
+        assertEquals(expected = 1, actual = articles)
     }
 
     @Test
@@ -435,7 +449,14 @@ class ReaderAccountDelegateTest {
 
         val articles = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
 
         assertEquals(expected = 1, actual = articles.size)
@@ -465,7 +486,14 @@ class ReaderAccountDelegateTest {
 
         val articles = database
             .articlesQueries
-            .countAll(read = false, starred = false)
+            .countAll(
+                read = false,
+                starred = false,
+                publishedSince = null,
+                query = null,
+                wholeHistory = false,
+                priorities = listOf("main", "important", "category", "feed"),
+            )
             .executeAsList()
 
         assertEquals(expected = 1, actual = articles.size)

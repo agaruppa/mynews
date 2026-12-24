@@ -37,6 +37,7 @@ fun ArticleListTopBar(
     savedSearches: List<SavedSearch>,
     folders: List<Folder>,
     source: Source,
+    readLater: Boolean = false,
 ) {
     // Search runs in its own full-surface overlay (see SearchView), so the list top bar only needs
     // to launch it; the active-search field/back-arrow used to live here.
@@ -49,7 +50,8 @@ fun ArticleListTopBar(
                 allFeeds = feeds,
                 allFolders = folders,
                 allSavedSearches = savedSearches,
-                onRequestJumpToTop = onRequestJumpToTop
+                onRequestJumpToTop = onRequestJumpToTop,
+                readLater = readLater,
             )
         },
         navigationIcon = {

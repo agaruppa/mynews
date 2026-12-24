@@ -26,7 +26,7 @@ import com.jocmp.capy.logging.CapyLog
 import com.jocmp.mallet.LinearVideoSource
 import java.net.URISyntaxException
 
-private const val REFERRER_URL = "https://capyreader.com"
+private const val REFERRER_URL = "https://github.com/agaruppa/mynews"
 
 private val YOUTUBE_WATCH = Regex("//www\\.youtube\\.com/watch\\?v=([A-Za-z0-9_-]+)$")
 

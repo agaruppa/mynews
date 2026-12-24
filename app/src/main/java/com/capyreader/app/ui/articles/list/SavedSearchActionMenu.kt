@@ -3,6 +3,7 @@ package com.capyreader.app.ui.articles.list
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -33,7 +34,9 @@ fun SavedSearchActionMenu(
         }
     }
 
-    if (LocalBadgeStyle.current != BadgeStyle.SIMPLE) {
+    val showBadgeToggle = LocalBadgeStyle.current == BadgeStyle.SIMPLE
+
+    if (!showBadgeToggle && !actions.canDelete) {
         return
     }
 
@@ -41,21 +44,39 @@ fun SavedSearchActionMenu(
         expanded = expanded,
         onDismissRequest = onDismissMenuRequest,
     ) {
-        val trailingIcon = @Composable {
-            if (savedSearch.showUnreadBadge) {
-                Icon(Icons.Rounded.CheckBox, contentDescription = null)
-            } else {
-                Icon(Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null)
+        if (showBadgeToggle) {
+            val trailingIcon = @Composable {
+                if (savedSearch.showUnreadBadge) {
+                    Icon(Icons.Rounded.CheckBox, contentDescription = null)
+                } else {
+                    Icon(Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null)
+                }
             }
+            DropdownMenuItem(
+                trailingIcon = trailingIcon,
+                text = {
+                    Text(stringResource(R.string.show_unread_badge))
+                },
+                onClick = {
+                    onToggleUnreadBadge()
+                }
+            )
         }
-        DropdownMenuItem(
-            trailingIcon = trailingIcon,
-            text = {
-                Text(stringResource(R.string.show_unread_badge))
-            },
-            onClick = {
-                onToggleUnreadBadge()
-            }
-        )
+
+        // M6: only a local saved query lives in this database, so only it can be deleted here.
+        if (actions.canDelete) {
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(Icons.Rounded.Delete, contentDescription = null)
+                },
+                text = {
+                    Text(stringResource(R.string.saved_search_delete))
+                },
+                onClick = {
+                    onDismissMenuRequest()
+                    actions.delete(savedSearch.id)
+                }
+            )
+        }
     }
 }

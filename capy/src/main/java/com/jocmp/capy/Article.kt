@@ -27,6 +27,12 @@ data class Article(
     val enclosures: List<Enclosure> = emptyList(),
     val enclosureType: EnclosureType? = null,
     val isReadLater: Boolean = false,
+    /**
+     * When the row came into the database, in epoch milliseconds — `articles.fetched_at`. The
+     * archive counts an article's day of grace from this stamp, never from the refresh pass mark,
+     * which every refresh moves (see `ArchiveLogic`). Zero when a query does not read the column.
+     */
+    val fetchedAt: Long = 0L,
 ) {
     val defaultContent = contentHTML.ifBlank { summary }
 

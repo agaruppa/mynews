@@ -47,6 +47,8 @@ fun ArticleStatusBottomBar(
     status: ArticleStatus,
     onSelectStatus: (status: ArticleStatus) -> Unit,
     modifier: Modifier = Modifier,
+    readLaterSelected: Boolean = false,
+    onSelectReadLater: () -> Unit = {},
 ) {
     val markReadPosition = LocalMarkAllReadButtonPosition.current
     val unreadCount = LocalUnreadCount.current
@@ -72,11 +74,15 @@ fun ArticleStatusBottomBar(
                     FixedWidthStatusBar(
                         status = status,
                         onSelectStatus = onSelectStatus,
+                        readLaterSelected = readLaterSelected,
+                        onSelectReadLater = onSelectReadLater,
                     )
                 } else {
                     ArticleStatusBar(
                         status = status,
                         onSelectStatus = onSelectStatus,
+                        readLaterSelected = readLaterSelected,
+                        onSelectReadLater = onSelectReadLater,
                     )
                 }
             }
@@ -118,6 +124,8 @@ private val FabSize = 56.dp
 private fun FixedWidthStatusBar(
     status: ArticleStatus,
     onSelectStatus: (status: ArticleStatus) -> Unit,
+    readLaterSelected: Boolean,
+    onSelectReadLater: () -> Unit,
 ) {
     Layout(
         content = {
@@ -130,7 +138,15 @@ private fun FixedWidthStatusBar(
             }
             ArticleStatusBar(
                 status = status,
+                onSelectStatus = {},
+                modifier = Modifier.clearAndSetSemantics {},
+                readLaterSelected = true,
+            )
+            ArticleStatusBar(
+                status = status,
                 onSelectStatus = onSelectStatus,
+                readLaterSelected = readLaterSelected,
+                onSelectReadLater = onSelectReadLater,
             )
         },
         measurePolicy = WidestVariantMeasurePolicy,

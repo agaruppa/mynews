@@ -61,7 +61,7 @@ fun rememberNewArticlesIndicator(
 
         snapshotFlow {
             val head = items.itemSnapshotList.firstOrNull()?.let {
-                ListHead(id = it.id, publishedAt = it.publishedAt)
+                ListHead(id = it.id, publishedAt = it.article.publishedAt)
             }
             val firstVisibleIndex = scrollState.firstVisibleItemIndex
             val firstVisibleID = scrollState.firstVisibleItemKey() as? String

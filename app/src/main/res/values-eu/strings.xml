@@ -305,7 +305,6 @@
     <string name="after_read_all_behavior_open_next_feed">Ireki hurrengo jarioa</string>
     <string name="full_content_error_missing_response">Ezin izan da artikulua eskuratu</string>
     <string name="full_content_error_generic">Ezin izan da artikulua analizatu</string>
-    <string name="full_content_error_forbidden">Webguneak eskuratzea blokeatu du</string>
     <string name="media_save_failure">Ezin izan da irudia gorde</string>
     <string name="media_share_failure">Ezin izan da irudia partekatu</string>
     <string name="filters_supporting_text">Kendu izenburuan edo edukian gako-hitzak bat datozen artikuluak</string>

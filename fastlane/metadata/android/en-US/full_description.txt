@@ -1,13 +1,26 @@
-Just like its namesake, Capy Reader is a small RSS reader focused on approachability and simplicity.
+My News is an Android RSS reader built for magazine-style reading: articles are shown as large illustrated cards with generous spacing and typography, and the reader page is laid out like a magazine page rather than a plain list of headlines.
 
-Some features include:
+My News is a fork of Capy Reader (https://github.com/jocmp/capyreader) and is released under the GNU GPL-3.0. It is an unofficial fork and is not affiliated with or endorsed by the upstream author.
 
-• Syncing via Feedbin, FreshRSS, or directly to your device
-• Track read and starred articles
-• Article search
-• Headlines widget
-• Notifications
-• Full content mode
-• Dark mode
-• Big screen support
-• Import and export your saved feeds
+Anti-feature note: the NonFreeNet flag refers only to the optional online services the app can talk to — the online translation engine (translate.googleapis.com), a chat model you configure yourself, and hosted sync accounts such as Feedbin, FreshRSS or Miniflux. The core of the app — reading, parsing and keeping feeds on the device — works offline and needs none of them.
+
+Features:
+
+* Magazine reading mode as the default presentation: illustrated cards in the article list and spacious magazine typography in the reader
+* Sync via Feedbin, FreshRSS or Miniflux, or keep feeds directly on the device
+* Folders screen: list every folder with its feed count, create a folder together with its feeds, rename, delete with confirmation, and toggle feeds in or out
+* Track read and starred articles
+* Article search
+* Headlines widget
+* Notifications
+* Full content mode
+* Dark mode and large-screen support
+* Import and export your saved feeds
+* Optional translation of articles and headlines (online engine, or a chat model with your own API key kept in the Android Keystore)
+* Per-channel daily quota with a "Show all" option
+* Storage and cache maintenance: size limit, article age, clean now
+* Saved images go to Pictures/My News; crash logs stay on the device and are exported only through Android's share sheet
+
+This build contains no Firebase/Crashlytics code and no Google Play Services libraries (the "free" flavor of the app). Online translation uses the public translate.googleapis.com endpoint; nothing is sent anywhere else and no account is required.
+
+Requires Android 11 (API 30) or newer. This build is for 64-bit ARM (arm64-v8a) devices only.

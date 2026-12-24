@@ -853,6 +853,77 @@ class ArticleRecordsTest {
             query = query,
         )
 
+    @Test
+    fun byFeed_all_hidesArticlesBeyondTheDailyQuota() = runTest {
+        val feed = FeedFixture(database).create()
+        val articles = (1..4).map { index ->
+            articleFixture.create(
+                feed = feed,
+                title = "article-$index",
+                publishedAt = nowUTC().minusMinutes(index.toLong()).toEpochSecond(),
+            )
+        }
+        FeedQuotaRecords(database).setQuota(feedID = feed.id, quota = 2)
+
+        val visible = articleRecords.byFeed.all(
+            feedIDs = listOf(feed.id),
+            status = ArticleStatus.ALL,
+            query = null,
+            since = OffsetDateTime.now(),
+            limit = 100,
+            sortOrder = SortOrder.NEWEST_FIRST,
+            offset = 0,
+            priority = FeedPriority.FEED,
+        ).executeAsList()
+
+        assertEquals(articles.take(2).map { it.id }, visible.map { it.id })
+        assertEquals(2, articleRecords.byFeed.count(
+            feedIDs = listOf(feed.id),
+            status = ArticleStatus.ALL,
+            query = null,
+            since = OffsetDateTime.now(),
+            priority = FeedPriority.FEED,
+        ).executeAsOne())
+    }
+
+    @Test
+    fun byFeed_ignoreQuota_returnsEverything() = runTest {
+        val feed = FeedFixture(database).create()
+        repeat(4) { index ->
+            articleFixture.create(
+                feed = feed,
+                title = "article-$index",
+                publishedAt = nowUTC().minusMinutes(index.toLong()).toEpochSecond(),
+            )
+        }
+        FeedQuotaRecords(database).setQuota(feedID = feed.id, quota = 2)
+
+        val visible = articleRecords.byFeed.all(
+            feedIDs = listOf(feed.id),
+            status = ArticleStatus.ALL,
+            query = null,
+            since = OffsetDateTime.now(),
+            limit = 100,
+            sortOrder = SortOrder.NEWEST_FIRST,
+            offset = 0,
+            priority = FeedPriority.FEED,
+            ignoreQuota = true,
+        ).executeAsList()
+
+        assertEquals(4, visible.size)
+        assertEquals(
+            4,
+            articleRecords.byFeed.count(
+                feedIDs = listOf(feed.id),
+                status = ArticleStatus.ALL,
+                query = null,
+                since = OffsetDateTime.now(),
+                priority = FeedPriority.FEED,
+                ignoreQuota = true,
+            ).executeAsOne()
+        )
+    }
+
     /** Three articles in [feed], newest to oldest, one day apart. */
     private fun threeArticles(feed: Feed): Triple<Article, Article, Article> {
         val start = nowUTC()

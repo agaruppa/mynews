@@ -2,6 +2,7 @@ package com.capyreader.app.ui.articles
 
 import androidx.paging.PagingSource
 import app.cash.sqldelight.paging3.QueryPagingSource
+import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.FeedPriority
@@ -18,14 +19,21 @@ class ArticlePagerFactory(private val database: Database) {
         filter: ArticleFilter,
         query: String?,
         sortOrder: SortOrder,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean = false,
+        wholeHistory: Boolean = false,
     ): PagingSource<Int, Article> {
         return when (filter) {
-            is ArticleFilter.Articles -> articleSource(filter, query, sortOrder, since)
-            is ArticleFilter.Feeds -> feedSource(filter, query, sortOrder, since)
-            is ArticleFilter.Folders -> folderSource(filter, query, sortOrder, since)
-            is ArticleFilter.SavedSearches -> savedSearchSource(filter, query, sortOrder, since)
-            is ArticleFilter.Today -> todaySource(filter, query, sortOrder, since)
+            is ArticleFilter.Articles ->
+                articleSource(filter, query, sortOrder, since, ignoreQuota, wholeHistory)
+
+            is ArticleFilter.Feeds -> feedSource(filter, query, sortOrder, since, ignoreQuota, wholeHistory)
+            is ArticleFilter.Folders -> folderSource(filter, query, sortOrder, since, ignoreQuota, wholeHistory)
+
+            is ArticleFilter.SavedSearches ->
+                savedSearchSource(filter, query, sortOrder, since, ignoreQuota, wholeHistory)
+
+            is ArticleFilter.Today -> todaySource(filter, query, sortOrder, since, ignoreQuota, wholeHistory)
         }
     }
 
@@ -33,13 +41,21 @@ class ArticlePagerFactory(private val database: Database) {
         filter: ArticleFilter.Articles,
         query: String?,
         sortOrder: SortOrder,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
         return QueryPagingSource(
             countQuery = articles.byStatus.count(
                 status = filter.status,
                 query = query,
-                since = since
+                since = since,
+                ignoreQuota = ignoreQuota,
+                wholeHistory = wholeHistory,
+                // 0.5.52 (D8): the Articles filter draws main/important only, and its count is
+                // taken under that same set. The badge above the list comes from
+                // Account.countAllByStatus, which now passes the same priority.
+                priority = FeedPriority.IMPORTANT,
             ),
             transacter = database.articlesQueries,
             context = Dispatchers.IO,
@@ -51,6 +67,9 @@ class ArticlePagerFactory(private val database: Database) {
                     limit = limit,
                     sortOrder = sortOrder,
                     offset = offset,
+                    ignoreQuota = ignoreQuota,
+                    wholeHistory = wholeHistory,
+                    priority = FeedPriority.IMPORTANT,
                 )
             }
         )
@@ -61,6 +80,8 @@ class ArticlePagerFactory(private val database: Database) {
         query: String?,
         sortOrder: SortOrder,
         since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
         val feedIDs = listOf(filter.feedID)
 
@@ -71,6 +92,8 @@ class ArticlePagerFactory(private val database: Database) {
             sortOrder = sortOrder,
             since = since,
             priority = FeedPriority.FEED,
+            ignoreQuota = ignoreQuota,
+            wholeHistory = wholeHistory,
         )
     }
 
@@ -78,12 +101,26 @@ class ArticlePagerFactory(private val database: Database) {
         filter: ArticleFilter.Folders,
         query: String?,
         sortOrder: SortOrder,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
-        val feedIDs = database
-            .taggingsQueries
-            .findFeedIDs(folderTitle = filter.folderTitle)
-            .executeAsList()
+        // 0.5.36: a throw here used to travel out of the paging source factory and end as
+        // LoadState.Error with nothing on the screen to say so. The lookup is a single indexed read
+        // and a failure now leaves an empty folder with a message instead of an exception.
+        val feedIDs = try {
+            database
+                .taggingsQueries
+                .findFeedIDs(folderTitle = filter.folderTitle)
+                .executeAsList()
+        } catch (e: Exception) {
+            CapyLog.warn(
+                "article_list",
+                mapOf("stage" to "folder_feeds", "error_type" to e::class.simpleName.orEmpty())
+            )
+
+            emptyList()
+        }
 
         return feedsSource(
             feedIDs = feedIDs,
@@ -91,7 +128,13 @@ class ArticlePagerFactory(private val database: Database) {
             query = query,
             sortOrder = sortOrder,
             since = since,
-            priority = FeedPriority.CATEGORY,
+            // 0.5.36: the folder's list takes every feed of the folder, the same set its badge
+            // counts (FeedPriority.FEED). It used to take only main/important/category, so a feed
+            // the server marks `feed` was counted in the badge and missing from the list — the
+            // badge said 48 and the list was empty.
+            priority = FeedPriority.FEED,
+            ignoreQuota = ignoreQuota,
+            wholeHistory = wholeHistory,
         )
     }
 
@@ -101,7 +144,9 @@ class ArticlePagerFactory(private val database: Database) {
         filter: ArticleFilter,
         sortOrder: SortOrder,
         priority: FeedPriority,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
         return QueryPagingSource(
             countQuery = articles.byFeed.count(
@@ -110,6 +155,8 @@ class ArticlePagerFactory(private val database: Database) {
                 query = query,
                 since = since,
                 priority = priority,
+                ignoreQuota = ignoreQuota,
+                wholeHistory = wholeHistory,
             ),
             transacter = database.articlesQueries,
             context = Dispatchers.IO,
@@ -123,6 +170,8 @@ class ArticlePagerFactory(private val database: Database) {
                     sortOrder = sortOrder,
                     offset = offset,
                     priority = priority,
+                    ignoreQuota = ignoreQuota,
+                    wholeHistory = wholeHistory,
                 )
             }
         )
@@ -132,14 +181,31 @@ class ArticlePagerFactory(private val database: Database) {
         filter: ArticleFilter.SavedSearches,
         query: String?,
         sortOrder: SortOrder,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
+        val savedQuery = savedSearchQuery(filter.savedSearchID)
+
+        if (savedQuery != null) {
+            return articleSource(
+                filter = ArticleFilter.Articles(filter.savedSearchStatus),
+                query = savedQuery,
+                sortOrder = sortOrder,
+                since = since,
+                ignoreQuota = ignoreQuota,
+                wholeHistory = wholeHistory,
+            )
+        }
+
         return QueryPagingSource(
             countQuery = articles.bySavedSearch.count(
                 savedSearchID = filter.savedSearchID,
                 status = filter.status,
                 query = query,
-                since = since
+                since = since,
+                ignoreQuota = ignoreQuota,
+                wholeHistory = wholeHistory,
             ),
             transacter = database.articlesQueries,
             context = Dispatchers.IO,
@@ -152,22 +218,40 @@ class ArticlePagerFactory(private val database: Database) {
                     limit = limit,
                     sortOrder = sortOrder,
                     offset = offset,
+                    ignoreQuota = ignoreQuota,
+                    wholeHistory = wholeHistory,
                 )
             }
         )
+    }
+
+    /**
+     * M6: a local saved query keeps its text in `query_text` and has no membership rows, so it is
+     * shown as the ordinary article list filtered by that text. Sync accounts keep the membership
+     * path above — their `query_text` is only a label for the server-side saved search.
+     */
+    private fun savedSearchQuery(savedSearchID: String): String? {
+        return database.saved_searchesQueries
+            .find(savedSearchID) { _, _, query, _ -> query.orEmpty() }
+            .executeAsOneOrNull()
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun todaySource(
         filter: ArticleFilter.Today,
         query: String?,
         sortOrder: SortOrder,
-        since: OffsetDateTime
+        since: OffsetDateTime,
+        ignoreQuota: Boolean,
+        wholeHistory: Boolean,
     ): PagingSource<Int, Article> {
         return QueryPagingSource(
             countQuery = articles.byToday.count(
                 status = filter.status,
                 query = query,
-                since = since
+                since = since,
+                ignoreQuota = ignoreQuota,
+                wholeHistory = wholeHistory,
             ),
             transacter = database.articlesQueries,
             context = Dispatchers.IO,
@@ -179,6 +263,8 @@ class ArticlePagerFactory(private val database: Database) {
                     sortOrder = sortOrder,
                     offset = offset,
                     since = since,
+                    ignoreQuota = ignoreQuota,
+                    wholeHistory = wholeHistory,
                 )
             }
         )

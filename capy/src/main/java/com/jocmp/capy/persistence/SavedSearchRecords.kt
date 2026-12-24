@@ -39,6 +39,10 @@ internal class SavedSearchRecords(private val database: Database) {
         savedSearchQueries.upsert(id = id, name = name, query_text = query)
     }
 
+    internal fun delete(savedSearchID: String) {
+        savedSearchQueries.delete(id = savedSearchID)
+    }
+
     internal fun upsertArticle(articleID: String, savedSearchID: String) {
         savedSearchQueries.upsertArticle(
             saved_search_id = savedSearchID,

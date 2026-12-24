@@ -95,15 +95,21 @@ data class ArticleRowOptions(
 
 @Composable
 fun ArticleRow(
-    article: Article,
+    item: ArticleItem,
     index: Int,
     selected: Boolean,
     onSelect: (articleID: String) -> Unit,
     onMarkAllRead: (range: MarkRead) -> Unit = {},
     currentTime: LocalDateTime,
     options: ArticleRowOptions = ArticleRowOptions(),
+    caption: String = "",
+    modifier: Modifier = Modifier,
 ) {
+    val article = item.article
     val imageURL = article.imageURL
+    // The lines this row draws were decided before it was built: the headline and the excerpt the
+    // background pass stored, or the article's own. Nothing else (order, read state) is touched.
+    val summary = item.displaySummary.orEmpty()
     val isMonochrome = LocalAppTheme.current.value == AppTheme.MONOCHROME
     val dim = article.read && options.dim
     val deEmphasizeFontWeight = dim && isMonochrome
@@ -129,6 +135,7 @@ fun ArticleRow(
 
     StyleProviders(options) {
         ArticleBox(
+            modifier = modifier,
             onClick = { onSelect(article.id) },
             onLongClick = openArticleMenu,
             article = article,
@@ -136,13 +143,26 @@ fun ArticleRow(
         ) {
             ArticleListItem(
                 headlineContent = {
-                    if (article.title.isNotBlank()) {
-                        Text(
-                            article.title,
-                            maxLines = if (options.shortenTitles) 3 else Int.MAX_VALUE,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else FontWeight.Bold,
-                        )
+                    Column {
+                        if (item.displayTitle.isNotBlank()) {
+                            Text(
+                                item.displayTitle,
+                                maxLines = if (options.shortenTitles) 3 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else FontWeight.Bold,
+                            )
+                        }
+                        // Journal mode names the source inside the row: a strip above the row would
+                        // read as a theme heading, and an issue draws none.
+                        if (caption.isNotBlank()) {
+                            Text(
+                                text = caption,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = feedNameColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 },
                 overlineContent = {
@@ -205,9 +225,9 @@ fun ArticleRow(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(vertical = 4.dp)
                     ) {
-                        if (article.summary.isNotBlank() && options.showSummary) {
+                        if (summary.isNotBlank() && options.showSummary) {
                             Text(
-                                text = article.summary,
+                                text = summary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else null,
@@ -422,6 +442,7 @@ fun StyleProviders(options: ArticleRowOptions, content: @Composable () -> Unit) 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ArticleBox(
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     article: Article,
@@ -432,7 +453,7 @@ private fun ArticleBox(
 
     ArticleRowSwipeBox(article) {
         Box(
-            Modifier
+            modifier
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -499,14 +520,14 @@ fun ArticleRowPreview_Selected_DarkMode() {
         CapyTheme {
             Column {
                 ArticleRow(
-                    article = article,
+                    item = article.toItem(translated = null),
                     index = 0,
                     selected = true,
                     onSelect = {},
                     currentTime = LocalDateTime.now(),
                 )
                 ArticleRow(
-                    article = article.copy(read = false),
+                    item = article.copy(read = false).toItem(translated = null),
                     index = 0,
                     selected = false,
                     onSelect = {},
@@ -523,7 +544,7 @@ fun ArticleRowPreview_Selected(@PreviewParameter(ArticleSample::class) article: 
     PreviewKoinApplication {
         CapyTheme {
             ArticleRow(
-                article = article,
+                item = article.toItem(translated = null),
                 index = 0,
                 selected = true,
                 onSelect = {},
@@ -539,7 +560,7 @@ fun ArticleRowPreview_Large(@PreviewParameter(ArticleSample::class) article: Art
     PreviewKoinApplication {
         CapyTheme {
             ArticleRow(
-                article = article.copy(imageURL = "http://example.com"),
+                item = article.copy(imageURL = "http://example.com").toItem(translated = null),
                 index = 0,
                 selected = true,
                 onSelect = {},
@@ -559,11 +580,11 @@ fun ArticleRowPreview_Medium(@PreviewParameter(ArticleSample::class) article: Ar
     PreviewKoinApplication {
         CapyTheme {
             ArticleRow(
-                article = article.copy(
+                item = article.copy(
                     imageURL = "http://example.com",
                     starred = true,
                     enclosureType = EnclosureType.AUDIO
-                ),
+                ).toItem(translated = null),
                 index = 0,
                 selected = true,
                 onSelect = {},
@@ -582,7 +603,7 @@ fun ArticleRowPreview_LargeText(@PreviewParameter(ArticleSample::class) article:
     PreviewKoinApplication {
         CapyTheme {
             ArticleRow(
-                article = article.copy(imageURL = "http://example.com"),
+                item = article.copy(imageURL = "http://example.com").toItem(translated = null),
                 index = 0,
                 selected = true,
                 onSelect = {},
@@ -617,21 +638,21 @@ fun ArticleRowPreview_Unread() {
 
     Column {
         ArticleRow(
-            article = article,
+            item = article.toItem(translated = null),
             index = 0,
             selected = false,
             onSelect = {},
             currentTime = LocalDateTime.now(),
         )
         ArticleRow(
-            article = article.copy(imageURL = null),
+            item = article.copy(imageURL = null).toItem(translated = null),
             index = 0,
             selected = false,
             onSelect = {},
             currentTime = LocalDateTime.now(),
         )
         ArticleRow(
-            article = article,
+            item = article.toItem(translated = null),
             index = 0,
             selected = false,
             onSelect = {},
@@ -639,7 +660,7 @@ fun ArticleRowPreview_Unread() {
             options = ArticleRowOptions(showFeedName = false)
         )
         ArticleRow(
-            article = article,
+            item = article.toItem(translated = null),
             index = 0,
             selected = false,
             onSelect = {},
@@ -647,7 +668,7 @@ fun ArticleRowPreview_Unread() {
             options = ArticleRowOptions(showFeedName = false, imagePreview = ImagePreview.NONE)
         )
         ArticleRow(
-            article = article,
+            item = article.toItem(translated = null),
             index = 0,
             selected = false,
             onSelect = {},
@@ -685,7 +706,7 @@ fun ArticleRowPreview_Rtl() {
     )
 
     ArticleRow(
-        article = article,
+        item = article.toItem(translated = null),
         index = 0,
         selected = false,
         onSelect = {},
@@ -730,14 +751,14 @@ fun ArticleRowPreview_AccentBar() {
         ) {
             Column {
                 ArticleRow(
-                    article = article,
+                    item = article.toItem(translated = null),
                     index = 0,
                     selected = false,
                     onSelect = {},
                     currentTime = LocalDateTime.now(),
                 )
                 ArticleRow(
-                    article = article.copy(read = true),
+                    item = article.copy(read = true).toItem(translated = null),
                     index = 1,
                     selected = false,
                     onSelect = {},

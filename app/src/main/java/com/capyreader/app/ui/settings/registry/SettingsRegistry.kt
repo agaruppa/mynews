@@ -14,6 +14,8 @@ data class SettingsEnvironment(
     val source: Source,
     val crashReporting: Boolean,
     val debug: Boolean,
+    /** True when the article list is in the journal grouping, the only mode the issue limit has. */
+    val journalMode: Boolean = false,
 )
 
 data class SettingsSearchResult(
@@ -44,6 +46,7 @@ object SettingsRegistry {
                     settings = listOf(
                         Setting.REFRESH_INTERVAL,
                         Setting.REFRESH_ON_WIFI_ONLY,
+                        Setting.REFRESH_ON_OPEN,
                         Setting.LAST_REFRESHED,
                     ),
                 ),
@@ -53,7 +56,12 @@ object SettingsRegistry {
                 ),
                 SettingsSection(
                     title = R.string.settings_section_export,
-                    settings = listOf(Setting.OPML_EXPORT, Setting.STARRED_EXPORT),
+                    settings = listOf(
+                        Setting.OPML_EXPORT,
+                        Setting.STARRED_EXPORT,
+                        Setting.MARKDOWN_EXPORT_FOLDER,
+                        Setting.MARKDOWN_EXPORT_STARRED,
+                    ),
                 ),
                 SettingsSection(
                     title = null,
@@ -77,8 +85,14 @@ object SettingsRegistry {
                         Setting.SHORTEN_TITLES,
                         Setting.IMAGE_PREVIEW,
                         Setting.MAGAZINE_LAYOUT,
+                        Setting.ARTICLE_LIST_GROUPING,
+                        Setting.ARTICLE_LIST_JOURNAL_LIMIT,
                         Setting.UNREAD_BADGES,
                     ),
+                ),
+                SettingsSection(
+                    title = R.string.settings_section_notes,
+                    settings = listOf(Setting.NOTE_WITHOUT_TEXT, Setting.SHORT_NOTES),
                 ),
                 SettingsSection(
                     title = R.string.settings_panel_gestures_title,
@@ -88,7 +102,12 @@ object SettingsRegistry {
                         Setting.LIST_SWIPE_UP,
                         Setting.BACK_ACTION,
                         Setting.MARK_READ_ON_SCROLL,
+                        Setting.MARK_READ_ON_OPEN,
                     ),
+                ),
+                SettingsSection(
+                    title = R.string.settings_section_breaking,
+                    settings = listOf(Setting.BREAKING_NEWS),
                 ),
                 SettingsSection(
                     title = R.string.settings_section_mark_all_as_read,
@@ -170,7 +189,9 @@ object SettingsRegistry {
 
             SettingsPanel.Notifications,
             SettingsPanel.About,
-            SettingsPanel.Folders -> emptyList()
+            SettingsPanel.Maintenance,
+            SettingsPanel.Folders,
+            SettingsPanel.Ai -> emptyList()
         }
     }
 
@@ -184,6 +205,9 @@ object SettingsRegistry {
 
             Setting.CRASH_REPORTING -> environment.crashReporting
             Setting.TEST_NOTIFICATION -> environment.debug
+            // The per-channel limit belongs to the journal: in the "by publication date" grouping
+            // the row is not drawn at all (not greyed out), because there is no issue to limit.
+            Setting.ARTICLE_LIST_JOURNAL_LIMIT -> environment.journalMode
             else -> true
         }
     }
@@ -195,10 +219,13 @@ object SettingsRegistry {
             Setting.SERVER -> R.string.settings_section_account_server
             Setting.REFRESH_INTERVAL -> R.string.refresh_feeds_menu_label
             Setting.REFRESH_ON_WIFI_ONLY -> R.string.settings_refresh_on_wifi_only
+            Setting.REFRESH_ON_OPEN -> R.string.settings_refresh_on_open
             Setting.LAST_REFRESHED -> R.string.settings_last_refreshed
             Setting.OPML_IMPORT -> R.string.opml_import_button_text
             Setting.OPML_EXPORT -> R.string.opml_export_button_text
             Setting.STARRED_EXPORT -> R.string.starred_export_button_text
+            Setting.MARKDOWN_EXPORT_FOLDER -> R.string.settings_markdown_folder_title
+            Setting.MARKDOWN_EXPORT_STARRED -> R.string.settings_markdown_export_starred
             Setting.REMOVE_ACCOUNT -> removeAccountTitle(source)
             Setting.FOLDERS -> R.string.settings_folders_title
             Setting.SORT_ORDER -> R.string.article_list_sort_title
@@ -210,16 +237,22 @@ object SettingsRegistry {
             Setting.SHORTEN_TITLES -> R.string.settings_article_list_shorten_titles
             Setting.IMAGE_PREVIEW -> R.string.image_preview_label
             Setting.MAGAZINE_LAYOUT -> R.string.magazine_layout_label
+            Setting.ARTICLE_LIST_GROUPING -> R.string.article_list_grouping_label
+            Setting.ARTICLE_LIST_JOURNAL_LIMIT -> R.string.article_list_journal_limit_label
             Setting.LIST_SWIPE_START -> R.string.settings_gestures_list_row_swipe_start
             Setting.LIST_SWIPE_END -> R.string.settings_gestures_list_row_swipe_end
             Setting.LIST_SWIPE_UP -> R.string.settings_gestures_list_swipe_up
             Setting.BACK_ACTION -> R.string.settings_gestures_list_back_navigation_action
             Setting.MARK_READ_ON_SCROLL -> R.string.settings_mark_read_on_scroll
+            Setting.MARK_READ_ON_OPEN -> R.string.settings_mark_read_on_open
             Setting.CONFIRM_MARK_ALL_READ -> R.string.settings_confirm_mark_all_read
             Setting.AFTER_READ_ALL -> R.string.after_read_all_behavior_label
             Setting.MARK_ALL_READ_POSITION -> R.string.mark_all_read_button_position
             Setting.FILTERS -> R.string.filters_title
             Setting.UNREAD_BADGES -> R.string.settings_panel_unread_counts_title
+            Setting.BREAKING_NEWS -> R.string.settings_breaking_news_title
+            Setting.NOTE_WITHOUT_TEXT -> R.string.settings_hide_textless_notes
+            Setting.SHORT_NOTES -> R.string.settings_hide_short_notes
             Setting.READER_STYLE -> R.string.article_style_options
             Setting.READER_IMAGES -> R.string.reader_image_visibility_label
             Setting.STICKY_FULL_CONTENT -> R.string.settings_option_full_content_title
@@ -268,6 +301,18 @@ object SettingsRegistry {
 
             Setting.PURE_BLACK -> listOf(R.string.theme_mode_dark)
             Setting.MAGAZINE_LAYOUT -> listOf(R.string.magazine_layout_keywords)
+            Setting.ARTICLE_LIST_GROUPING -> listOf(
+                R.string.article_list_grouping_by_time,
+                R.string.article_list_grouping_journal,
+            )
+            Setting.ARTICLE_LIST_JOURNAL_LIMIT -> listOf(
+                R.string.article_list_journal_limit_none,
+            )
+            Setting.MARK_READ_ON_OPEN -> listOf(
+                R.string.mark_read_on_open_immediately,
+                R.string.mark_read_on_open_after_scroll,
+                R.string.mark_read_on_open_manual,
+            )
             Setting.MARK_ALL_READ_POSITION -> listOf(
                 R.string.mark_read_position_toolbar,
                 R.string.mark_read_position_floating_action_button,
@@ -288,6 +333,13 @@ object SettingsRegistry {
             )
             Setting.CRASH_LOGS -> listOf(R.string.crash_log_export_item_subtitle)
             Setting.FOLDERS -> listOf(R.string.settings_folders_subtitle)
+            Setting.BREAKING_NEWS -> listOf(R.string.settings_breaking_news_summary)
+            Setting.NOTE_WITHOUT_TEXT -> listOf(R.string.settings_hide_textless_notes_summary)
+            Setting.SHORT_NOTES -> listOf(R.string.settings_hide_short_notes_summary)
+            Setting.MARKDOWN_EXPORT_FOLDER -> listOf(
+                R.string.settings_markdown_folder_unset,
+                R.string.settings_markdown_folder_forget,
+            )
             else -> emptyList()
         }
     }

@@ -20,6 +20,7 @@ import com.capyreader.app.ui.LocalConnectivity
 import com.capyreader.app.ui.LocalLinkOpener
 import com.capyreader.app.ui.articles.audio.AudioPlayerController
 import com.capyreader.app.ui.articles.detail.ArticleView
+import com.capyreader.app.ui.articles.detail.showsReadToggle
 import com.capyreader.app.ui.articles.detail.MyNewsPlaceholder
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.articles.list.LabelBottomSheet
@@ -37,10 +38,12 @@ import org.koin.compose.koinInject
 fun ArticleDetailScreen(
     articleID: String,
     searchQuery: String?,
+    fromArchive: Boolean = false,
     onBackPressed: () -> Unit,
     onSelectArticle: (id: String) -> Unit,
     onSelectMedia: (media: Media) -> Unit,
     onFullscreenVideo: (uri: String) -> Unit,
+    onOpenAiSettings: () -> Unit = {},
     viewModel: ArticleViewModel = koinViewModel(),
 ) {
     LaunchedEffect(articleID) {
@@ -58,6 +61,22 @@ fun ArticleDetailScreen(
         FullContentFetcher(
             fetch = viewModel::fetchFullContentAsync,
             reset = viewModel::resetFullContent,
+        )
+    }
+
+    val translation = remember(
+        viewModel.translationState,
+        viewModel.translationEvent,
+        viewModel.translationNotice,
+    ) {
+        TranslationActions(
+            state = viewModel.translationState,
+            event = viewModel.translationEvent,
+            notice = viewModel.translationNotice,
+            translate = viewModel::translateAsync,
+            showOriginal = viewModel::showOriginal,
+            onEventShown = viewModel::onTranslationEventShown,
+            openAiSettings = onOpenAiSettings,
         )
     }
 
@@ -93,6 +112,7 @@ fun ArticleDetailScreen(
 
     CompositionLocalProvider(
         LocalFullContent provides fullContent,
+        LocalTranslation provides translation,
         LocalArticleActions provides articleActions,
         LocalLabelsActions provides labelsActions,
         LocalConnectivity provides connectivity,
@@ -115,7 +135,15 @@ fun ArticleDetailScreen(
                 previousArticleID = viewModel.previousArticleID,
                 nextArticleID = viewModel.nextArticleID,
                 onBackPressed = onBackPressed,
-                onToggleRead = viewModel::toggleArticleRead,
+                // P14fix2: an article opened from the archive is a record of the past — the
+                // archive is not a deferred list and there is no way back into the list, so the
+                // read toggle is not drawn at all for it. The current issue keeps it.
+                onToggleRead = if (showsReadToggle(openedFromArchive = fromArchive)) {
+                    viewModel::toggleArticleRead
+                } else {
+                    null
+                },
+                onReadThrough = viewModel::markReadAfterScroll,
                 onToggleStar = viewModel::toggleArticleStar,
                 canSaveExternally = canSaveExternally,
                 onDeletePage = {
@@ -124,6 +152,7 @@ fun ArticleDetailScreen(
                 },
                 contentRevision = viewModel.contentRevision,
                 flattened = viewModel.flattenedArticle,
+                blockedBySite = viewModel.blockedBySite,
                 onSelectMedia = onSelectMedia,
                 onFullscreenVideo = onFullscreenVideo,
                 onSelectAudio = { audio -> audioController.play(audio) },

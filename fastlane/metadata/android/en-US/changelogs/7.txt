@@ -1,0 +1,5 @@
+AI translation of articles, with the key kept in the Android Keystore.
+Incoming cleanup: duplicates, old entries, over-long titles and junk keywords.
+Per-channel daily quota with "Show all".
+Storage and cache maintenance: size limit, article age, clean now.
+New About screen with licence, notice and what's new.

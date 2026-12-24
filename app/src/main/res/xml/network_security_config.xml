@@ -1,8 +1,22 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?><!--
+  My News is an RSS reader: every feed URL and every sync server address is typed in
+  by the user, so the set of hosts is not known in advance and cannot be listed as
+  domain-config entries here.
+
+  cleartextTrafficPermitted stays true because a large part of the feed web is still
+  plain HTTP and those feeds would otherwise stop loading. Only the user's own
+  subscriptions are fetched over it — the app opens no cleartext connection on its own.
+
+  The user trust anchor stays because self-hosted FreshRSS / Miniflux instances and
+  corporate proxies are routinely served with a private CA. Removing it would lock
+  those users out of their own servers. System CAs remain trusted as usual; no
+  certificate pinning is used, so a private CA is only accepted when the user has
+  installed it on the device.
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
-            <!-- Allow self-signed SSL certificates -->
+            <!-- Self-signed / private CA certificates the user installed on the device -->
             <certificates src="user" />
             <certificates src="system" />
         </trust-anchors>

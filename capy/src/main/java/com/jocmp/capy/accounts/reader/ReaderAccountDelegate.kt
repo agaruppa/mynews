@@ -3,6 +3,8 @@ package com.jocmp.capy.accounts.reader
 import com.jocmp.capy.AccountDelegate
 import com.jocmp.capy.AccountPreferences
 import com.jocmp.capy.ArticleFilter
+import com.jocmp.capy.persistence.FeedQuotaRecords
+import com.jocmp.capy.quotaDayFor
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.Source
@@ -62,13 +64,24 @@ internal class ReaderAccountDelegate(
     private val taggingRecords = TaggingRecords(database)
     private val savedSearchRecords = SavedSearchRecords(database)
 
-    override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
+    override suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime?,
+        onProgress: () -> Unit,
+    ): Result<Unit> {
         return withErrorHandling {
+            // The moment this pass began, taken before the first article is fetched: every article
+            // the pass brings arrives at or after it, and the mark is committed at the end only for
+            // the channels the pass really brought something to (see `commitRefreshPass`).
+            val passStartedAt = TimeHelpers.nowUTC().toInstant().toEpochMilli()
+
             if (filter.hasArticlesSelected()) {
                 refreshTopLevelArticles(cutoffDate = cutoffDate)
             } else {
                 refreshArticles(filter.toStream(source), cutoffDate = cutoffDate)
             }
+
+            markPass(passStartedAt = passStartedAt)
             preferences.touchLastRefreshedAt()
         }
     }
@@ -524,6 +537,21 @@ internal class ReaderAccountDelegate(
         saveArticles(result.items, cutoffDate = cutoffDate)
     }
 
+    /**
+     * The pass mark of the channels this pass covers. Every channel of the account is covered by an
+     * aggregate refresh, so the same stamp is offered to all of them, but only the channels the pass
+     * really brought at least one new article to keep it: a pass that comes back with nothing leaves
+     * the marks — and the journal issue — where they were.
+     */
+    private fun markPass(passStartedAt: Long) {
+        val feedIDs = database.feedsQueries.all().executeAsList().map { it.id }
+
+        articleRecords.commitRefreshPass(
+            feedIDs = feedIDs,
+            startedAtMillis = passStartedAt,
+        )
+    }
+
     private fun saveArticles(items: List<Item>, cutoffDate: ZonedDateTime?) {
         val articles = items.filterNot { item ->
             willAutoDelete(
@@ -539,6 +567,17 @@ internal class ReaderAccountDelegate(
             summaries[item.hexID] = item.summary.content?.let { Jsoup.parse(it.unwrapCDATA()).text() }
         }
 
+        // Arrival stamp of the whole batch, taken once: every article this pass saves gets the
+        // same value, and the journal issue is cut by it (see `journalCurrentBatch`). The
+        // publication date the Reader API hands over is not an arrival and never stands in here:
+        // a feed that re-delivers an old item would otherwise look like a fresh one.
+        val fetchedAtMillis = TimeHelpers.nowUTC().toInstant().toEpochMilli()
+
+        // 0.5.51: the quota buckets this batch lands in — the channel and the local day of
+        // each article it stores — are ranked inside this same transaction, so a new
+        // article is visible the moment it is stored.
+        val quotaBuckets = mutableMapOf<String, MutableSet<Long>>()
+
         database.transactionWithErrorHandling {
                 val labels = savedSearchRecords.allIDs()
 
@@ -546,6 +585,9 @@ internal class ReaderAccountDelegate(
                     val updated = TimeHelpers.nowUTC()
                     val enclosures = ReaderEnclosureParsing.validEnclosures(item)
                     val enclosureType = enclosures.firstOrNull()?.type
+
+                    val quotaDay = quotaDayFor(publishedAt = item.published)
+                    quotaBuckets.getOrPut(item.origin.streamId) { mutableSetOf() }.add(quotaDay)
 
                     database.articlesQueries.create(
                         id = item.hexID,
@@ -558,7 +600,9 @@ internal class ReaderAccountDelegate(
                         url = item.canonical.firstOrNull()?.href,
                         image_url = ReaderEnclosureParsing.parsedImageURL(item),
                         published_at = item.published,
+                        fetched_at = fetchedAtMillis,
                         enclosure_type = enclosureType,
+                        quota_day = quotaDay,
                     )
 
                 articleRecords.updateStatus(
@@ -592,6 +636,8 @@ internal class ReaderAccountDelegate(
                     )
                 }
             }
+
+            FeedQuotaRecords(database).recomputeInsertedBuckets(quotaBuckets)
         }
     }
 

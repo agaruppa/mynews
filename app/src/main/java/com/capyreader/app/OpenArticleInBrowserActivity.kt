@@ -22,8 +22,8 @@ class OpenArticleInBrowserActivity : AppCompatActivity() {
         val articleUrl = intent.getStringExtra(ARTICLE_URL_KEY)
 
         if (articleId != null) {
-            val markReadIntent = NotificationHelper.markReadIntent(articleId, this)
-            sendBroadcast(markReadIntent)
+            // Opening a link is not a "mark as read" command: the read status moves only from the
+            // explicit action (the notification button, the row toggle, the reader's own button).
             lifecycleScope.launch {
                 WidgetUpdater.update(this@OpenArticleInBrowserActivity)
             }

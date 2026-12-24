@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.capyreader.app.common.ImagePreview
 import com.capyreader.app.preferences.AppPreferences
+import com.capyreader.app.preferences.ArticleListGrouping
 import com.capyreader.app.preferences.ArticleListLayout
 import com.capyreader.app.preferences.BadgeStyle
 import com.capyreader.app.preferences.ReaderImageVisibility
@@ -48,6 +49,13 @@ class DisplaySettingsViewModel(
         private set
 
     var fontScale by mutableStateOf(appPreferences.articleListOptions.fontScale.get())
+        private set
+
+    var articleListGrouping by mutableStateOf(appPreferences.articleListOptions.grouping.get())
+        private set
+
+    var journalPerFeedLimit by
+        mutableStateOf(appPreferences.articleListOptions.journalPerFeedLimit.get())
         private set
 
     var badgeStyle by mutableStateOf(appPreferences.badgeStyle.get())
@@ -126,6 +134,20 @@ class DisplaySettingsViewModel(
         appPreferences.articleListOptions.showFeedName.set(show)
 
         _showFeedName.value = show
+    }
+
+    fun updateArticleListGrouping(grouping: ArticleListGrouping) {
+        appPreferences.articleListOptions.grouping.set(grouping)
+
+        articleListGrouping = grouping
+    }
+
+    fun updateJournalPerFeedLimit(limit: Int) {
+        val clamped = limit.coerceAtLeast(0)
+
+        appPreferences.articleListOptions.journalPerFeedLimit.set(clamped)
+
+        journalPerFeedLimit = clamped
     }
 
     fun updateMagazineLayout(enabled: Boolean) {
