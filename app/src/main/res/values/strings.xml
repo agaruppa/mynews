@@ -648,4 +648,7 @@
     <string name="ai_settings_title_queue_report">Last queue request</string>
     <string name="ai_settings_title_pass_run">Translate headlines now</string>
     <string name="ai_settings_title_pass_running">Pass running…</string>
+    <string name="settings_panel_language_title">Language</string>
+    <string name="settings_app_language_system">System language</string>
+    <string name="settings_app_language_system_subtitle">Same as Android</string>
 </resources>

@@ -655,4 +655,7 @@
     <string name="ai_settings_title_queue_report">Последняя постановка в очередь</string>
     <string name="ai_settings_title_pass_run">Перевести заголовки сейчас</string>
     <string name="ai_settings_title_pass_running">Идёт проход…</string>
+    <string name="settings_panel_language_title">Язык</string>
+    <string name="settings_app_language_system">Системный язык</string>
+    <string name="settings_app_language_system_subtitle">Как в системе</string>
 </resources>

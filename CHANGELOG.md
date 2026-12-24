@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.55] - 2026-12-24 — the interface language is picked inside the app
+
+The Android screen "App language -> My News -> Русский" offered the regions of Russian (Belarus,
+Kazakhstan, Kyrgyzstan, Moldova, Ukraine) with no Russia, and picking one changed nothing: the
+per-app locale of the app was empty (`cmd locale get-app-locales com.agaruppa.mynews` -> `[]`),
+so the app kept the device language, and the language list had no plain "Русский" row — the tap
+only opened the region list.
+
+- Settings -> **Language** (`SettingsPanel.Language`, right under Account): "System language" plus
+  every language this build carries translations for. The pick is stored under `app_language`,
+  applied by wrapping the base context of the application and of every activity
+  (`AppLanguage.wrap`), and the activity is recreated at once — no restart of the app.
+- The app is Compose on `ComponentActivity` with no AppCompat dependency, so
+  `AppCompatDelegate.setApplicationLocales` is not used; with no stored pick the context is left
+  untouched and Android's own per-app language keeps working.
+- `res/xml/locales_config.xml`: Russian now carries its region `ru-RU` as well as `ru`, so Russia
+  is in the system list; the languages that had a `values-*` folder but were missing from the file
+  (be, da, hu, iw, ja, ko) are declared.
+- `AppLanguageTest` (8 tests): the tag list, the fallback to the system language, the native
+  language names, every translated `values-*` folder present in the list, and every English string
+  present in `values-ru/strings.xml`.
+
 ## [0.5.54] - 2026-12-24 — launch crash after the update: the schema version is reconciled
 
 **0.5.53 is broken and must not be installed: it dies on the first screen with

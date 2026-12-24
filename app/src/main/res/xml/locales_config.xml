@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 0.5.55: every language that has a values-* folder is declared here, and Russian carries its
+     region ru-RU: with only "ru" the Android 13+ per-app language screen treated ru-RU as the
+     default region of the language and offered the other regions only (Belarus, Kazakhstan,
+     Kyrgyzstan, Moldova, Ukraine), with no Russia in the list. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="ar" />
+    <locale android:name="be" />
     <locale android:name="bg" />
     <locale android:name="cs" />
     <locale android:name="cy" />
+    <locale android:name="da" />
     <locale android:name="de" />
     <locale android:name="el" />
     <locale android:name="en" />
@@ -12,18 +18,23 @@
     <locale android:name="eu" />
     <locale android:name="fr" />
     <locale android:name="gl" />
+    <locale android:name="hu" />
     <locale android:name="id" />
+    <locale android:name="iw" />
     <locale android:name="it" />
+    <locale android:name="ja" />
+    <locale android:name="ko" />
     <locale android:name="lv" />
     <locale android:name="ml" />
     <locale android:name="nb" />
     <locale android:name="ne" />
     <locale android:name="nl" />
     <locale android:name="pl" />
-    <locale android:name="pt-BR" />
     <locale android:name="pt" />
+    <locale android:name="pt-BR" />
     <locale android:name="ro" />
     <locale android:name="ru" />
+    <locale android:name="ru-RU" />
     <locale android:name="sr-Latn" />
     <locale android:name="sv" />
     <locale android:name="ta" />
