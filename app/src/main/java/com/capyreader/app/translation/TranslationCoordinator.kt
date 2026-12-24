@@ -150,7 +150,7 @@ class TranslationCoordinator(
         forgetExpired()
 
         val deadline = clock() + passMillis
-        val source = HtmlSegments.parse(html = request.html.stripAds(), title = request.title)
+        val source = HtmlSegments.parse(html = request.html.stripAds(request.cleanup), title = request.title)
         val merged = LinkedHashMap<Int, String>()
 
         var reason: FallbackReason? = null

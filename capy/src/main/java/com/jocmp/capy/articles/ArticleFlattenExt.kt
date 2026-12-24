@@ -14,13 +14,14 @@ import com.jocmp.mallet.LinearVideo
 import com.jocmp.mallet.LinearVideoSource
 import com.jocmp.mallet.Mallet
 
-fun Article.flatten(): LinearArticle {
+fun Article.flatten(cleanup: CleanupOptions = CleanupOptions.DEFAULT): LinearArticle {
     val baseUrl = url?.toString() ?: siteURL.orEmpty()
 
     // P8b: the reader looks at paragraphs, not at line breaks. [readableHtml] rebuilds them
     // before the body is linearized, for feed HTML and for full-content HTML alike.
     // A-strip: advertising is taken out first, so neither the reader nor the translator sees it.
-    val flattened = Mallet.flatten(content.stripAds().readableHtml(), baseUrl).getOrElse { error ->
+    // 0.5.58: the clean-up follows the owner's answer in Settings → «Очистка статей».
+    val flattened = Mallet.flatten(content.stripAds(cleanup).readableHtml(), baseUrl).getOrElse { error ->
         CapyLog.error("flatten_article", error, mapOf("article_id" to id))
         summaryFallback()
     }

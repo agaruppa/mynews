@@ -567,6 +567,7 @@ class ArticleViewModel(
                             detectedLanguage = if (translateEverything) null else decision?.language,
                             skippedByAlphabet = if (decision?.byAlphabet == true) 1 else 0,
                             onProgress = { update -> progress.trySend(update) },
+                            cleanup = appPreferences.cleanupOptions,
                         ),
                         ready = { candidate -> !needsModelConfig(candidate) || llmReady },
                     )
@@ -860,7 +861,9 @@ class ArticleViewModel(
         preserveStatus: Boolean = true,
         onDisplayed: () -> Unit = {},
     ): Boolean {
-        val flattened = withContext(Dispatchers.Default) { article.flatten() }
+        // 0.5.58: the reader shows the same clean article the translator is asked about.
+        val cleanup = appPreferences.cleanupOptions
+        val flattened = withContext(Dispatchers.Default) { article.flatten(cleanup) }
         return withUIContext {
             if (!activeVisit(article.id, visit) ||
                 (request != null && request != fullContentRequest) ||

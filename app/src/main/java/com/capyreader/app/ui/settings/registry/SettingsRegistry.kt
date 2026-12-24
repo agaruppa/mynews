@@ -65,7 +65,7 @@ object SettingsRegistry {
                 ),
                 SettingsSection(
                     title = null,
-                    settings = listOf(Setting.REMOVE_ACCOUNT),
+                    settings = listOf(Setting.REMOVE_ALL_FEEDS, Setting.REMOVE_ACCOUNT),
                 ),
             )
 
@@ -190,6 +190,8 @@ object SettingsRegistry {
             SettingsPanel.Backup,
             SettingsPanel.Notifications,
             SettingsPanel.Language,
+            // 0.5.58: the clean-up panel draws its own rows; the registry has nothing to add.
+            SettingsPanel.Cleanup,
             SettingsPanel.About,
             SettingsPanel.Maintenance,
             SettingsPanel.Folders,
@@ -228,6 +230,7 @@ object SettingsRegistry {
             Setting.STARRED_EXPORT -> R.string.starred_export_button_text
             Setting.MARKDOWN_EXPORT_FOLDER -> R.string.settings_markdown_folder_title
             Setting.MARKDOWN_EXPORT_STARRED -> R.string.settings_markdown_export_starred
+            Setting.REMOVE_ALL_FEEDS -> R.string.settings_remove_all_feeds_button
             Setting.REMOVE_ACCOUNT -> removeAccountTitle(source)
             Setting.FOLDERS -> R.string.settings_folders_title
             Setting.SORT_ORDER -> R.string.article_list_sort_title

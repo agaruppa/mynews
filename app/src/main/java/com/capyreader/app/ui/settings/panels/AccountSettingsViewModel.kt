@@ -18,6 +18,7 @@ import com.capyreader.app.transfers.OPMLImportWorker.Companion.PROGRESS_TOTAL
 import com.jocmp.capy.Account
 import com.jocmp.capy.AccountManager
 import com.jocmp.capy.accounts.Source
+import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.opml.ImportProgress
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -48,6 +49,20 @@ class AccountSettingsViewModel(
         appPreferences.clearAll()
         EInkDevice.applyDefaults(appPreferences)
         accountManager.removeAccount(accountID = account.id)
+    }
+
+    /**
+     * 0.5.58: "Delete all subscriptions" — the feeds and their folders go, the settings and the
+     * account stay. Deliberately not [removeAccount]: nothing here calls `appPreferences.clearAll()`
+     * and the account stays registered, so the reader only sees the onboarding screen of the empty
+     * feed list (the feeds flow of the account drives it).
+     */
+    fun removeAllFeeds() {
+        viewModelScope.launch {
+            account.removeAllFeeds().onFailure { error ->
+                CapyLog.error("remove_all_feeds", error)
+            }
+        }
     }
 
     fun startOPMLImport(uri: Uri?) {

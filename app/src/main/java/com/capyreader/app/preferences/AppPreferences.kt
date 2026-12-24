@@ -11,6 +11,7 @@ import com.capyreader.app.ui.articles.MarkReadPosition
 import com.capyreader.app.ui.articles.ShortNoteThreshold
 import com.jocmp.capy.ArticleFilter
 import com.jocmp.capy.ArticleStatus
+import com.jocmp.capy.articles.CleanupOptions
 import com.jocmp.capy.articles.FontOption
 import com.jocmp.capy.articles.FontSize
 import com.jocmp.capy.articles.SortOrder
@@ -409,6 +410,44 @@ class AppPreferences(context: Context) {
     val quotaComputedDay: Preference<String>
         get() = preferenceStore.getString("quota_computed_day", "")
 
+    /**
+     * 0.5.58: Settings → «Очистка статей». The clean-up runs on the article the owner opened and
+     * on nothing else — no pass over the feeds, no second request to the model — so these switches
+     * only shape what that one pass is allowed to take out.
+     *
+     * All of them default to on, and the keys are ordinary preferences: the backup carries them
+     * without a line of code ([com.capyreader.app.backup.SettingsBackup] takes every key it does
+     * not exclude).
+     */
+    val cleanupEnabled: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.ENABLED, true)
+
+    val cleanupShare: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.SHARE, true)
+
+    val cleanupSubscribe: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.SUBSCRIBE, true)
+
+    val cleanupRelated: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.RELATED, true)
+
+    val cleanupNavigation: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.NAVIGATION, true)
+
+    val cleanupShortBlocks: Preference<Boolean>
+        get() = preferenceStore.getBoolean(CleanupPreferenceKeys.SHORT_BLOCKS, true)
+
+    /** The six switches as the one object the clean-up and the translator read. */
+    val cleanupOptions: CleanupOptions
+        get() = CleanupOptions(
+            enabled = cleanupEnabled.get(),
+            share = cleanupShare.get(),
+            subscribe = cleanupSubscribe.get(),
+            related = cleanupRelated.get(),
+            navigation = cleanupNavigation.get(),
+            shortBlocks = cleanupShortBlocks.get(),
+        )
+
     private fun migratePinnedFolderTitles() {
         if (legacyPinnedFolderTitlesChecked) return
         legacyPinnedFolderTitlesChecked = true
@@ -743,6 +782,7 @@ class AppPreferences(context: Context) {
 
         const val PINNED_FOLDERS_JSON = "pinned_folders_json"
         const val LEGACY_PINNED_FOLDER_TITLES = "pinned_folder_titles"
+
     }
 }
 
@@ -770,4 +810,17 @@ private class NormalizedIntPreference(
     override fun changes(): Flow<Int> = delegate.changes().map(normalize)
 
     override fun stateIn(scope: CoroutineScope): StateFlow<Int> = delegate.stateIn(scope)
+}
+
+/**
+ * 0.5.58: the keys of Settings → «Очистка статей». Ordinary preference keys, so the backup carries
+ * them without a line of code: SettingsBackup takes every key it does not exclude.
+ */
+object CleanupPreferenceKeys {
+    const val ENABLED = "article_cleanup_enabled"
+    const val SHARE = "article_cleanup_share"
+    const val SUBSCRIBE = "article_cleanup_subscribe"
+    const val RELATED = "article_cleanup_related"
+    const val NAVIGATION = "article_cleanup_navigation"
+    const val SHORT_BLOCKS = "article_cleanup_short_blocks"
 }

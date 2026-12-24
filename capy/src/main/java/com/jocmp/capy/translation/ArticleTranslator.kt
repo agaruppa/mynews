@@ -1,6 +1,7 @@
 package com.jocmp.capy.translation
 
 import com.jocmp.capy.articles.AdStrip.stripAds
+import com.jocmp.capy.articles.CleanupOptions
 import com.jocmp.capy.db.Database
 import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.persistence.NewSegment
@@ -91,6 +92,12 @@ data class TranslationRequest(
      * Null when the caller shows only the finished translation (a headline pass, a test).
      */
     val onProgress: ((TranslationProgress) -> Unit)? = null,
+    /**
+     * 0.5.58: what the clean-up of this article may take out. One object for the whole path: the
+     * reader flattened the body with the same answer, and every engine cuts the body into
+     * segments with it, so the segments of the reader and the segments of the translator agree.
+     */
+    val cleanup: CleanupOptions = CleanupOptions.DEFAULT,
 )
 
 data class TranslationResult(
@@ -146,7 +153,7 @@ class ArticleTranslator(
         get() = TAG
 
     override suspend fun translate(request: TranslationRequest): TranslationResult {
-        val segments = HtmlSegments.parse(html = request.html.stripAds(), title = request.title)
+        val segments = HtmlSegments.parse(html = request.html.stripAds(request.cleanup), title = request.title)
 
         if (languagesMatch(request.detectedLanguage, request.targetLanguage)) {
             // P9: the blocks are already in the target language, and that is a fact about this
@@ -654,15 +661,24 @@ class ArticleTranslator(
                 // the article" and which blocks are never that. The fuse in [ArticleJunkGuard] holds
                 // the article whole if the model gets carried away; the wording here is what keeps
                 // the answer honest in the first place.
-                "If a block is NOT part of the article itself — an advert or promo, " +
-                "\"subscribe to our channel/newsletter\", \"read also\" / related / \"more from\", " +
-                "a cookie or consent banner, a donation appeal, an author bio or other service box — " +
-                "do not translate it: return \"h\":\"\" for that block. Everything that is the " +
-                "article's own text — its headline (i = -1), every heading, and the first " +
-                "paragraphs — always gets its translation: NEVER return an empty `h` for the " +
-                "headline, for a heading, or for the opening blocks. If you are not sure whether a " +
-                "block is junk, translate it. Never leave out more than a third of the blocks of " +
-                "one answer. " +
+                // 0.5.58: the owner asked for the opened article in clean Russian, so the rule is
+                // stated as a demand, not as advice: junk is dropped, not translated, and nothing
+                // of it may come back in the answer. The list of what counts as junk is spelled
+                // out, because "реклама" alone was read narrowly.
+                "If a block is NOT part of the article itself, it is junk: do NOT translate it and " +
+                "do NOT put it in the answer — return \"h\":\"\" for that block. Junk means: an " +
+                "advert, a promo or a price box; \"share\" / \"поделиться\" buttons and a row of " +
+                "social links; \"subscribe to our channel / newsletter\" / \"подпишитесь\"; " +
+                "\"read also\" / \"читайте также\" / related / \"more from\" / \"you may like\" " +
+                "teasers; a navigation menu, breadcrumbs or pagination; a cookie or consent " +
+                "banner; a donation appeal; an author bio or other service box. Never translate " +
+                "such a block, never leave a piece of it in a neighbouring block, and never add " +
+                "one of your own. Everything that is the article's own text — its headline " +
+                "(i = -1), every heading, and the first paragraphs — always gets its " +
+                "translation: NEVER return an empty `h` for the headline, for a heading, or for " +
+                "the opening blocks. If you are not sure whether a block is junk, translate it. " +
+                "Never leave out more than a third of the blocks of one answer. What you return " +
+                "is the article's clean text in $language and nothing else. " +
                 "Reply with JSON array `[{\"i\":0,\"h\":\"…\"}]` only."
         }
 

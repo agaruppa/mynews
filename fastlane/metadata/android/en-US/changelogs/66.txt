@@ -1,0 +1,1 @@
+Settings -> Account: Delete All Subscriptions removes every feed and folder in one tap. The account, the settings and the keys stay: only the subscriptions and their articles go. The confirmation dialog warns that the action cannot be undone.

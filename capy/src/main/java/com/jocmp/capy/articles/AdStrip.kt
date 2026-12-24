@@ -3,9 +3,11 @@ package com.jocmp.capy.articles
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
- * A-strip: advertising taken out of the article body before anyone reads it.
+ * A-strip: advertising and other junk taken out of the article body before anyone reads it.
  *
  * The body of a feed article — and the full text fetched from the site — arrives with the banners
  * the page carries: `erid=` links, sponsored anchors, tracking pixels, ad-network iframes, and
@@ -13,6 +15,11 @@ import java.net.URI
  * body as it comes and the translator cuts the same HTML into segments, so one pass here covers
  * both of them: [ArticleFlattenExt] calls it before [readableHtml], the two translation engines
  * call it before [com.jocmp.capy.translation.HtmlSegments].
+ *
+ * 0.5.58: the pass also takes out what surrounds the article on the page — share buttons, subscribe
+ * and promo boxes, "read also" teasers, navigation menus, cookie banners and bare stubs of blocks.
+ * Each group has its own switch in [CleanupOptions] (Settings → «Очистка статей»), and each of them
+ * sits behind the same guards as the advertising rules.
  *
  * The rules are deliberately narrow, because a wrong rule costs the article itself:
  *
@@ -25,6 +32,13 @@ import java.net.URI
  *    fewer than two paragraphs; a bigger one is the article, not a banner;
  *  - `article`, `main`, `body`, `header`, `footer`, `nav`, and any node holding a heading, are
  *    never removed;
+ *  - the group rules (share, subscribe, related, navigation, short blocks) never touch the opening
+ *    of the article: every node up to and including the second non-empty paragraph is protected,
+ *    and so is a block holding a link, a picture, a list or a heading (short blocks only);
+ *  - the group rules are held to a budget: when they would take out more than
+ *    [MAX_REMOVED_TEXT_PERCENT] per cent of the article's text, none of them is applied — the same
+ *    fuse [com.jocmp.capy.translation.ArticleJunkGuard] puts on the translator, and for the same
+ *    reason: a rule that eats the article is worse than a rule that misses a banner;
  *  - after the removals only the emptied parents of what was removed are tidied up, and only
  *    block tags — a table cell, a rule, a line break or a picture keeps its place;
  *  - the result is idempotent: a second pass changes nothing.
@@ -53,6 +67,30 @@ object AdStrip {
         RegexOption.IGNORE_CASE,
     )
 
+    /** 0.5.58: «Поделиться» — the share row and the social buttons around an article. */
+    private val SHARE_TOKEN = Regex(
+        "(^|[-_ ])(share|shares|sharebar|sharebuttons|sharing|social|socials|addthis|yashare)([-_ ]|$)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** 0.5.58: «Подписки и промо» — subscribe boxes, newsletters, donation appeals. */
+    private val SUBSCRIBE_TOKEN = Regex(
+        "(^|[-_ ])(subscribe|subscription|subscriptions|newsletter|newsletters|donate|donation|donations|patreon|support-us)([-_ ]|$)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** 0.5.58: «Читайте также» — related and recommended teasers. */
+    private val RELATED_TOKEN = Regex(
+        "(^|[-_ ])(related|relatedposts|related-posts|read-also|also-read|readmore|read-more|recommended|recommendations|you-may-like|more-from|read-next|see-also)([-_ ]|$)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** 0.5.58: «Навигация и cookie-баннеры» — menus, breadcrumbs, pagination, consent bars. */
+    private val NAVIGATION_TOKEN = Regex(
+        "(^|[-_ ])(nav|navbar|navigation|menu|submenu|breadcrumb|breadcrumbs|cookie|cookies|consent|gdpr|pagination)([-_ ]|$)",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Markup that is advertising whatever it says. */
     private const val AD_MARKERS = "[data-ad], [data-ad-slot], [id^=div-gpt-ad], ins.adsbygoogle"
 
@@ -74,7 +112,28 @@ object AdStrip {
     /** The largest side of an image that is a tracking pixel rather than a picture. */
     private const val PIXEL_LIMIT = 2
 
-    fun String.stripAds(): String {
+    /** 0.5.58: the opening of the article — the first [PROTECTED_LEADING_PARAGRAPHS] paragraphs. */
+    private const val PROTECTED_LEADING_PARAGRAPHS = 2
+
+    /** 0.5.58: the share of the article's text the group rules may take out at most. */
+    private const val MAX_REMOVED_TEXT_PERCENT = 30
+
+    /** 0.5.58: a block whose whole text is no longer than this may be a stub and not a paragraph. */
+    private const val SHORT_BLOCK_TEXT_LIMIT = 120
+
+    /** 0.5.58: the tags a stub of a block is looked for in — never a paragraph, never a list. */
+    private val SHORT_BLOCK_TAGS = setOf("div", "section", "aside")
+
+    /**
+     * Anything inside that makes a short block part of the article: a paragraph, a link, a picture,
+     * a heading, a list, a table, a quote. A block with none of them and 120 characters of text is
+     * a caption or a stub — the words of "подписывайтесь на наш канал" in a div of their own.
+     */
+    private const val SHORT_BLOCK_CONTENT =
+        "p, a, img, video, iframe, svg, picture, h1, h2, h3, h4, h5, h6, ul, ol, dl, table, blockquote, pre, code, figure"
+
+    fun String.stripAds(options: CleanupOptions = CleanupOptions.DEFAULT): String {
+        if (!options.enabled) return this
         if (isBlank() || '<' !in this) return this
 
         val document = Jsoup.parseBodyFragment(this)
@@ -114,6 +173,9 @@ object AdStrip {
             remove(element, emptied)
         }
 
+        // 3. and 4. 0.5.58: the groups around the article and the bare stubs, one pass, one budget.
+        for (element in groupRemovals(body, options)) remove(element, emptied)
+
         // 5. Tidy up only what the removals emptied, walking up from each removed node.
         dropEmptiedParents(emptied)
 
@@ -136,6 +198,110 @@ object AdStrip {
         if (element === element.ownerDocument()?.body()) return false
 
         return element.select("h1, h2, h3").isEmpty()
+    }
+
+    // --- rules 3 and 4: the groups around the article, and the bare stubs ---------
+
+    /**
+     * 0.5.58: the nodes the group rules would take out, all or none.
+     *
+     * The candidates are collected first and weighed as a whole: when they hold more than
+     * [MAX_REMOVED_TEXT_PERCENT] per cent of the article's text, the pass takes none of them. A
+     * page whose "related" container wraps the whole body, or whose every div looks like a menu,
+     * is a page this rule does not understand — and an article with a banner left in is better
+     * than an article that lost its text.
+     */
+    private fun groupRemovals(body: Element, options: CleanupOptions): List<Element> {
+        val wantsGroups = options.share || options.subscribe || options.related || options.navigation
+
+        if (!wantsGroups && !options.shortBlocks) return emptyList()
+
+        val protected = protectedLeading(body)
+        val candidates = mutableListOf<Element>()
+        val candidateSet = Collections.newSetFromMap(IdentityHashMap<Element, Boolean>())
+
+        for (element in body.allElements) {
+            if (element in protected) continue
+            if (element.tagName().lowercase() in NEVER_REMOVED) continue
+
+            val group = wantsGroups && hasGroupToken(element, options) && isBannerSized(element)
+            val stub = !group && options.shortBlocks && isShortBlock(element)
+
+            if (!group && !stub) continue
+            if (!canRemove(element)) continue
+
+            candidates.add(element)
+            candidateSet.add(element)
+        }
+
+        // A candidate inside another candidate goes with its parent: counting both would count the
+        // same words twice, and the budget is about the article's text, not about nodes.
+        val topmost = candidates.filter { candidate ->
+            var ancestor = candidate.parent()
+
+            while (ancestor != null) {
+                if (ancestor in candidateSet) return@filter false
+                ancestor = ancestor.parent()
+            }
+
+            true
+        }
+
+        val removedText = topmost.sumOf { it.text().length }
+        val budget = body.text().length * MAX_REMOVED_TEXT_PERCENT / 100
+
+        return if (removedText <= budget) topmost else emptyList()
+    }
+
+    private fun hasGroupToken(element: Element, options: CleanupOptions): Boolean {
+        val names = tokens(element.attr("class")) + tokens(element.attr("id"))
+
+        return names.any { token ->
+            val normalized = withCamelBoundaries(token)
+
+            (options.share && SHARE_TOKEN.containsMatchIn(normalized)) ||
+                (options.subscribe && SUBSCRIBE_TOKEN.containsMatchIn(normalized)) ||
+                (options.related && RELATED_TOKEN.containsMatchIn(normalized)) ||
+                (options.navigation && NAVIGATION_TOKEN.containsMatchIn(normalized))
+        }
+    }
+
+    /**
+     * A stub of a block: a `div`, `section` or `aside` of no more than
+     * [SHORT_BLOCK_TEXT_LIMIT] characters with nothing of the article inside it — no paragraph,
+     * no link, no picture, no heading, no list. `<div class="download"><a>Скачать</a></div>` is
+     * not one: it holds a link.
+     */
+    private fun isShortBlock(element: Element): Boolean {
+        if (element.tagName().lowercase() !in SHORT_BLOCK_TAGS) return false
+
+        val text = element.text().trim()
+
+        if (text.isEmpty() || text.length > SHORT_BLOCK_TEXT_LIMIT) return false
+
+        return element.select(SHORT_BLOCK_CONTENT).isEmpty()
+    }
+
+    /**
+     * 0.5.58: the opening of the article. Every element up to and including the second non-empty
+     * paragraph is out of reach of the group rules — a headline block, a byline, a lead picture
+     * and the first paragraphs are the article, whatever their class says about them.
+     */
+    private fun protectedLeading(body: Element): Set<Element> {
+        val protected = Collections.newSetFromMap(IdentityHashMap<Element, Boolean>())
+        var paragraphs = 0
+
+        for (element in body.allElements) {
+            protected.add(element)
+
+            if (element.tagName().equals("p", ignoreCase = true) && element.text().isNotBlank()) {
+                paragraphs++
+
+                if (paragraphs >= PROTECTED_LEADING_PARAGRAPHS) break
+            }
+        }
+
+        return protected
     }
 
     // --- rule 1: exact markers ---------------------------------------------------

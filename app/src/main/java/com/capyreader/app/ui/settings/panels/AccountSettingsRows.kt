@@ -161,6 +161,53 @@ fun StarredExportRow(viewModel: AccountSettingsViewModel = koinViewModel()) {
     }
 }
 
+/**
+ * 0.5.58: the one-tap "delete all subscriptions" button. Red on purpose: it wipes every feed and
+ * folder of the account, but it keeps the account and the settings, so it sits above the far more
+ * destructive "delete account" row.
+ */
+@Composable
+fun RemoveAllFeedsRow(viewModel: AccountSettingsViewModel = koinViewModel()) {
+    val (isDialogOpen, setDialogOpen) = remember { mutableStateOf(false) }
+
+    RowItem {
+        HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
+        Button(
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colorScheme.error,
+                contentColor = colorScheme.contentColorFor(colorScheme.error),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { setDialogOpen(true) },
+        ) {
+            Text(text = stringResource(R.string.settings_remove_all_feeds_button))
+        }
+    }
+
+    if (isDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { setDialogOpen(false) },
+            title = { Text(text = stringResource(R.string.settings_remove_all_feeds_title)) },
+            text = { Text(text = stringResource(R.string.settings_remove_all_feeds_message)) },
+            dismissButton = {
+                TextButton(onClick = { setDialogOpen(false) }) {
+                    Text(text = stringResource(R.string.dialog_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        setDialogOpen(false)
+                        viewModel.removeAllFeeds()
+                    }
+                ) {
+                    Text(text = stringResource(R.string.settings_remove_all_feeds_confirm))
+                }
+            },
+        )
+    }
+}
+
 @Composable
 fun RemoveAccountRow(
     onRemoveAccount: () -> Unit,
