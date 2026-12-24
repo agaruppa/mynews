@@ -53,3 +53,7 @@ tmp/
 
 # Local backups
 *.bak-*
+
+# Local-only files that must never be committed
+debug.keystore
+app/google-services-debug-only.json
