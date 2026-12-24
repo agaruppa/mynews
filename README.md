@@ -1,4 +1,21 @@
-# My News
+English | [Русский](README.ru.md)
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="My News icon" />
+</p>
+
+<h1 align="center">My News</h1>
+
+<p align="center">
+  An Android RSS reader built for magazine-style reading<br />
+  <sub>Illustrated card list · magazine article page · Feedbin, FreshRSS, Miniflux &amp; local feeds · full Russian UI</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/agaruppa/mynews/releases/latest"><img src="https://img.shields.io/github/v/release/agaruppa/mynews?label=Release&color=111111" alt="Latest Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License: GPL-3.0" /></a>
+  <img src="https://img.shields.io/badge/Android-11%2B-3DDC84" alt="Android 11+" />
+</p>
 
 An Android RSS reader built for **magazine-style reading**: articles are shown as large illustrated cards with generous spacing and typography, and the reader page is laid out like a magazine page rather than a plain list of headlines.
 
@@ -29,6 +46,19 @@ The fork keeps the upstream engine (feed parsing, sync with Feedbin / FreshRSS /
 - **Saved images** go to `Pictures/My News`.
 - **Crash log export** writes `mynews_crash_logs.txt`; nothing is sent anywhere automatically — the file is created locally and you choose the recipient through Android's share sheet.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/list_light.png" width="200" alt="Article list: illustrated cards, light theme" /><br /><sub><b>Article list — light</b></sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/article_light.png" width="200" alt="Reader page laid out like a magazine page, light theme" /><br /><sub><b>Reader — light</b></sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/list_dark.png" width="200" alt="Article list, dark theme" /><br /><sub><b>Article list — dark</b></sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/article_dark.png" width="200" alt="Reader page, dark theme" /><br /><sub><b>Reader — dark</b></sub></td>
+  </tr>
+</table>
+
+---
+
 ## Install
 
 Download the latest APK from the [Releases page](https://github.com/agaruppa/mynews/releases/latest) and open it on the device (Android 11 / API 30 or newer). You may need to allow installation from unknown sources.
@@ -36,6 +66,9 @@ Download the latest APK from the [Releases page](https://github.com/agaruppa/myn
 The app is also published in the project's own F-Droid repository: <https://agaruppa.github.io/fdroid/repo> — add that address in F-Droid under Settings → Repositories to get updates from there.
 
 The APK is signed with a project-specific key. Builds of the upstream app cannot be installed over it, and vice versa — export your subscriptions first if you are migrating.
+
+> [!NOTE]
+> Release 0.5.53 was withdrawn: it crashed on launch after the update (`SQLiteException: Can't downgrade database from version 38 to 37`). 0.5.54 supersedes it and installs over it without losing data.
 
 ## Build
 
@@ -51,7 +84,7 @@ The `free` flavour is the one used for the released APK: no Firebase, no Crashly
 
 ## Releases
 
-Releases are cut by CI. Push a tag (any tag except `*-nightly`) and the `Create Release` GitHub Actions workflow builds the signed `free` release APK (fastlane `github_release` → `./gradlew clean assembleFreeRelease`) and publishes a GitHub release for that tag; if a release for the tag already exists, the workflow skips the build. Signing and Firebase config come from repository secrets: `ENCODED_RELEASE_KEYSTORE` (base64 of the release keystore), `PROP_KEY_ALIAS`, `PROP_KEY_PASSWORD`, `PROP_STORE_PASSWORD` and `ENCODED_GOOGLE_SERVICES` (base64 `google-services.json` — the `free` flavour ships no Firebase, but the make target writes the file before the build). The workflow uploads the APK as `app-free-release.apk`; releases up to 0.5.45 carry the same artifact renamed to `mynews-<version>.apk`.
+Releases are cut by CI. Push a tag (any tag except `*-nightly`) and the `Create Release` GitHub Actions workflow builds the signed `free` release APK (fastlane `github_release` → `./gradlew clean assembleFreeRelease`) and publishes a GitHub release for that tag; if a release for the tag already exists, the workflow skips the build. Signing and Firebase config come from repository secrets: `ENCODED_RELEASE_KEYSTORE` (base64 of the release keystore), `PROP_KEY_ALIAS`, `PROP_KEY_PASSWORD`, `PROP_STORE_PASSWORD` and `ENCODED_GOOGLE_SERVICES` (base64 `google-services.json` — the `free` flavour ships no Firebase, but the make target writes the file before the build). The workflow uploads the APK as `app-free-release.apk`; the asset on the release page is published as `mynews-<version>.apk` (renamed by hand where CI uploaded the raw artifact name).
 
 ## Changes and source
 
