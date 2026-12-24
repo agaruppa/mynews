@@ -281,6 +281,29 @@ data class Account(
     }
 
     /**
+     * 0.5.58: "Delete all subscriptions". Every feed of the account goes the way a single
+     * unsubscribe goes ([removeFeed]): the delegate drops the subscription on the server, the local
+     * feed row is deleted together with the articles that belonged to it, and the folders left
+     * without a feed are cleaned up once the last feed is gone.
+     *
+     * The account itself, its credentials and the app settings stay untouched — this is not
+     * [AccountManager.removeAccount]. Saved pages (`read_later` feeds) are kept: they are not a
+     * subscription the reader chose.
+     */
+    suspend fun removeAllFeeds(): Result<Unit> {
+        val feeds = feedRecords.feeds().first().filterNot { it.isReadLater }
+        val failures = feeds.mapNotNull { feed ->
+            removeFeed(feedID = feed.id).exceptionOrNull()
+        }
+
+        if (failures.isEmpty()) {
+            taggingRecords.deleteAll()
+        }
+
+        return failures.firstOrNull()?.let { Result.failure(it) } ?: Result.success(Unit)
+    }
+
+    /**
      * 0.5.50: [onProgress] is handed to the delegate, which calls it after a channel brought
      * articles — the list re-reads itself on it so the reader sees the news as it arrives.
      */

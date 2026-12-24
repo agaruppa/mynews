@@ -38,6 +38,10 @@
     <string name="folder_name_title">Name</string>
     <string name="feed_action_unsubscribe_title">Unsubscribe</string>
     <string name="settings">Open settings</string>
+    <string name="settings_remove_all_feeds_button">Delete All Subscriptions</string>
+    <string name="settings_remove_all_feeds_title">Delete all subscriptions?</string>
+    <string name="settings_remove_all_feeds_message">The feeds and the folders will be deleted; the settings and the account are kept. This cannot be undone.</string>
+    <string name="settings_remove_all_feeds_confirm">Delete</string>
     <string name="settings_remove_account_button_service">Log Out</string>
     <string name="settings_remove_account_title_service">Log Out</string>
     <string name="settings_remove_account_message_service">Are you sure you want to log out?</string>

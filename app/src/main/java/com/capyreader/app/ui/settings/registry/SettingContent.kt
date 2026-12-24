@@ -49,6 +49,7 @@ import com.capyreader.app.ui.settings.panels.RefreshIntervalRow
 import com.capyreader.app.ui.settings.panels.RefreshOnOpenRow
 import com.capyreader.app.ui.settings.panels.RefreshOnWiFiOnlyRow
 import com.capyreader.app.ui.settings.panels.RemoveAccountRow
+import com.capyreader.app.ui.settings.panels.RemoveAllFeedsRow
 import com.capyreader.app.ui.settings.panels.ShortenTitlesRow
 import com.capyreader.app.ui.settings.panels.ShowFeedIconsRow
 import com.capyreader.app.ui.settings.panels.ShowFeedNameRow
@@ -80,6 +81,7 @@ fun SettingContent(
         Setting.STARRED_EXPORT -> StarredExportRow()
         Setting.MARKDOWN_EXPORT_FOLDER -> MarkdownExportFolderRow()
         Setting.MARKDOWN_EXPORT_STARRED -> MarkdownExportStarredRow()
+        Setting.REMOVE_ALL_FEEDS -> RemoveAllFeedsRow()
         Setting.REMOVE_ACCOUNT -> RemoveAccountRow(onRemoveAccount = onRemoveAccount)
         Setting.FOLDERS -> FoldersRow(onClick = onOpenFolders)
         Setting.SORT_ORDER -> SortOrderSetting()

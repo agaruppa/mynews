@@ -23,6 +23,15 @@ internal class TaggingRecords(
         database.taggingsQueries.deleteOrphanedTags(excludedIDs = excludedIDs)
     }
 
+    /**
+     * 0.5.58: every tagging and every folder of the account. The empty list of ids to keep leaves
+     * nothing behind — the same query the refresh pass uses to drop the labels the server no
+     * longer has.
+     */
+    fun deleteAll() {
+        deleteOrphaned(excludedIDs = emptyList())
+    }
+
     fun findFeedTaggingsToDelete(
         feed: Feed,
         excludedTaggingNames: List<String> = emptyList()

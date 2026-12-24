@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.58] - 2026-12-24 — delete all subscriptions in one tap
+
+Starting over used to mean removing the account, and that took the settings and the two keys with
+it. There was no way to drop just the subscriptions.
+
+- Settings -> Account: a red **Delete All Subscriptions** button above "Delete Account". It asks
+  first: "The feeds and the folders will be deleted; the settings and the account are kept. This
+  cannot be undone."
+- `Account.removeAllFeeds` unsubscribes from every feed of the account through the same path a
+  single unsubscribe takes (`removeFeed`): the delegate drops the subscription on the server, the
+  feed row and its articles and article statuses are deleted locally, and the folders left empty
+  are cleaned up (`TaggingRecords.deleteAll`). Nothing else is touched: the account stays
+  registered, the app preferences, the AI and translation keys and the read history outside the
+  deleted feeds remain. Saved pages (`read_later` feeds) are kept.
+- The empty feed list drives the onboarding screen of the article list on its own, so the reader
+  lands there after going back — no restart.
+
 ## [0.5.57] - 2026-12-24 — the notes rows stop drawing over each other
 
 The settings screen renders every row inside a `Box` (`SettingContent.HighlightableSetting`), so a

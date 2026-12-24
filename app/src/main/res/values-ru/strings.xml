@@ -18,6 +18,10 @@
     <string name="add_feed_url_title">Ссылка ленты/сайта</string>
     <string name="folder_action_delete_title">Удалить папку</string>
     <string name="folder_action_edit">Переименовать</string>
+    <string name="settings_remove_all_feeds_button">Удалить все подписки</string>
+    <string name="settings_remove_all_feeds_title">Удалить все подписки?</string>
+    <string name="settings_remove_all_feeds_message">Ленты и папки будут удалены, настройки и аккаунт сохранятся. Это действие нельзя отменить.</string>
+    <string name="settings_remove_all_feeds_confirm">Удалить</string>
     <string name="settings_remove_account_button_local">Удалить аккаунт</string>
     <string name="settings_remove_account_message_local">Вы уверены, что хотите удалить свой аккаунт? Это действие нельзя отменить.</string>
     <string name="settings_remove_account_confirm_local">Подтвердить</string>
