@@ -651,4 +651,34 @@
     <string name="settings_panel_language_title">Language</string>
     <string name="settings_app_language_system">System language</string>
     <string name="settings_app_language_system_subtitle">Same as Android</string>
+
+    <!-- 0.5.56: settings backup — the settings and the keys in one encrypted file -->
+    <string name="settings_panel_backup_title">Backup</string>
+    <string name="backup_intro">Settings and keys in one file. The file is locked with a password of your own: without it nobody can open it, this app included.</string>
+    <string name="backup_intro_contents">What goes into the file: every setting of the app and the key of the translator and the chat model. Articles, the cache, the logs and the account are not included.</string>
+    <string name="backup_password_warning">The password is not stored in the app — without it the file cannot be decrypted.</string>
+    <string name="backup_export_button">Export settings</string>
+    <string name="backup_import_button">Import settings</string>
+    <string name="backup_password_title">Backup password</string>
+    <string name="backup_password_confirm">Repeat the password</string>
+    <string name="backup_password_too_short">At least 8 characters</string>
+    <string name="backup_password_mismatch">The passwords do not match</string>
+    <string name="backup_action_continue">Continue</string>
+    <string name="backup_action_open">Open</string>
+    <string name="backup_action_restore">Restore</string>
+    <string name="backup_action_cancel">Cancel</string>
+    <string name="backup_busy">Working…</string>
+    <string name="backup_export_success">Settings exported</string>
+    <string name="backup_export_failure">Could not write the file</string>
+    <string name="backup_import_unreadable">Could not read the file</string>
+    <string name="backup_import_success">Settings restored</string>
+    <string name="backup_import_failure">Could not restore the settings</string>
+    <string name="backup_error_not_a_backup">This is not a My News settings backup</string>
+    <string name="backup_error_newer_version">The file was made by a newer My News — update the app first</string>
+    <string name="backup_error_wrong_password">Wrong password or the file is damaged</string>
+    <string name="backup_error_damaged">The file is damaged</string>
+    <string name="backup_import_confirm_title">Restore settings?</string>
+    <string name="backup_import_confirm_body">Settings in the file: %1$d. Keys: %2$s. The current settings will be replaced.</string>
+    <string name="backup_import_keys_none">none</string>
+    <string name="backup_import_keys_ai">translator and chat model key</string>
 </resources>

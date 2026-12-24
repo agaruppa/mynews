@@ -187,6 +187,7 @@ object SettingsRegistry {
                 ),
             )
 
+            SettingsPanel.Backup,
             SettingsPanel.Notifications,
             SettingsPanel.Language,
             SettingsPanel.About,

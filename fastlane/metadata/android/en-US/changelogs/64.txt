@@ -1,0 +1,1 @@
+Settings backup in one encrypted file: Settings -> Backup. Export settings asks for a password (at least 8 characters, typed twice); the file holds every setting plus the translator and chat model key. Import settings restores them after a data wipe or a reinstall. The password is not stored anywhere: without it the file cannot be decrypted.

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
@@ -24,6 +25,11 @@ sealed class SettingsPanel(@StringRes val title: Int) {
     @Parcelize
     data object Account : SettingsPanel(title = R.string.settings_account_title), Parcelable {
         override fun icon() = Icons.Rounded.AccountCircle
+    }
+
+    @Parcelize
+    data object Backup : SettingsPanel(title = R.string.settings_panel_backup_title), Parcelable {
+        override fun icon() = Icons.Rounded.Backup
     }
 
     @Parcelize
@@ -81,6 +87,7 @@ sealed class SettingsPanel(@StringRes val title: Int) {
         val items: List<SettingsPanel>
             get() = listOf(
                 Account,
+                Backup,
                 Language,
                 ArticleList,
                 Reader,

@@ -32,6 +32,7 @@ import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.provideLinkOpener
 import com.capyreader.app.ui.settings.panels.AboutSettingsPanel
 import com.capyreader.app.ui.settings.panels.AiSettingsPanel
+import com.capyreader.app.ui.settings.panels.BackupSettingsPanel
 import com.capyreader.app.ui.settings.panels.FoldersSettingsScreen
 import com.capyreader.app.ui.settings.panels.LanguageSettingsPanel
 import com.capyreader.app.ui.settings.panels.MaintenanceSettingsPanel
@@ -140,6 +141,8 @@ fun SettingsView(
                                 onToggleNotifications = viewModel::toggleNotifications,
                                 feeds = feeds,
                             )
+
+                            SettingsPanel.Backup -> BackupSettingsPanel()
 
                             SettingsPanel.Language -> LanguageSettingsPanel()
 

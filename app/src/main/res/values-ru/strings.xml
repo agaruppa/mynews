@@ -658,4 +658,34 @@
     <string name="settings_panel_language_title">Язык</string>
     <string name="settings_app_language_system">Системный язык</string>
     <string name="settings_app_language_system_subtitle">Как в системе</string>
+
+    <!-- 0.5.56: бэкап настроек — настройки и ключи одним шифрованным файлом -->
+    <string name="settings_panel_backup_title">Бэкап</string>
+    <string name="backup_intro">Настройки и ключи одним файлом. Файл закрыт вашим паролем: без него его не открыть, в том числе и этому приложению.</string>
+    <string name="backup_intro_contents">Что попадает в файл: все настройки приложения и ключ переводчика и чат-модели. Статьи, кэш, журналы и учётная запись в бэкап не входят.</string>
+    <string name="backup_password_warning">Пароль не хранится в приложении — без него файл не расшифровать.</string>
+    <string name="backup_export_button">Экспорт настроек</string>
+    <string name="backup_import_button">Импорт настроек</string>
+    <string name="backup_password_title">Пароль для бэкапа</string>
+    <string name="backup_password_confirm">Повторите пароль</string>
+    <string name="backup_password_too_short">Не меньше 8 символов</string>
+    <string name="backup_password_mismatch">Пароли не совпадают</string>
+    <string name="backup_action_continue">Продолжить</string>
+    <string name="backup_action_open">Открыть</string>
+    <string name="backup_action_restore">Восстановить</string>
+    <string name="backup_action_cancel">Отмена</string>
+    <string name="backup_busy">Работаю…</string>
+    <string name="backup_export_success">Настройки экспортированы</string>
+    <string name="backup_export_failure">Не удалось записать файл</string>
+    <string name="backup_import_unreadable">Не удалось прочитать файл</string>
+    <string name="backup_import_success">Настройки восстановлены</string>
+    <string name="backup_import_failure">Не удалось восстановить настройки</string>
+    <string name="backup_error_not_a_backup">Это не файл бэкапа My News</string>
+    <string name="backup_error_newer_version">Файл сделан более новой версией My News — сначала обновите приложение</string>
+    <string name="backup_error_wrong_password">Неверный пароль или файл повреждён</string>
+    <string name="backup_error_damaged">Файл повреждён</string>
+    <string name="backup_import_confirm_title">Восстановить настройки?</string>
+    <string name="backup_import_confirm_body">Настроек в файле: %1$d. Ключи: %2$s. Текущие настройки будут заменены.</string>
+    <string name="backup_import_keys_none">нет</string>
+    <string name="backup_import_keys_ai">ключ переводчика и чат-модели</string>
 </resources>

@@ -8,6 +8,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.56] - 2026-12-24 — the settings and the keys in one encrypted file
+
+Clearing the app data used to take everything with it: the settings and the two keys (the translator
+key and the chat model key, kept in the Android Keystore and never backed up). There was no backup
+of the settings at all — only the OPML export of the feeds.
+
+- Settings -> **Backup** (`SettingsPanel.Backup`, second item, right under Account):
+  - **Export settings** asks for a password twice (at least 8 characters), collects every value of
+    the default preferences file and the AI key read decrypted out of `AiKeyStore`, writes them as
+    JSON, encrypts with AES-256-GCM (key from PBKDF2-HMAC-SHA256, 200 000 rounds, random 16-byte
+    salt, random 12-byte IV) and saves the result through the system file picker as
+    `mynews-backup-YYYYMMDD.mnbak`.
+  - **Import settings** picks the file, asks for the password, decrypts, shows how many settings and
+    which keys the file holds, and after a confirmation writes them back into the preferences and
+    into `AiKeyStore`, then recreates the activity. A wrong password, a cut file, a file that is not
+    a backup and a file of a newer format each get their own message, no crash.
+- The file container: the header `MYNEWSBACKUP1` (format name and version), then the salt, the IV,
+  the iteration count and the ciphertext; the header is the additional authenticated data of GCM, so
+  a changed byte is reported as a damaged file. The password is never stored.
+- Left out of the backup on purpose: `account_id` (the account folder and the article database are
+  not in the file, and an account id without its files would break the start), the caches, the daily
+  counters, the SAF grants (`markdown_export_tree`, `markdown_export_queue`), the article database,
+  the images and the logs.
+- `BackupCryptoTest` (11 tests: round trip, header, no plaintext in the file, wrong password, cut
+  file, stub, foreign file, newer version, changed salt, empty payload) and `BackupPayloadTest`
+  (6 tests: JSON round trip, unknown keys, garbage, the type of every value, the exclusion list).
+- Strings in English and Russian (`backup_*`), 28 keys each.
+
 ## [0.5.55] - 2026-12-24 — the interface language is picked inside the app
 
 The Android screen "App language -> My News -> Русский" offered the regions of Russian (Belarus,
