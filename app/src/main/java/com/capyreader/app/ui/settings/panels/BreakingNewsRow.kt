@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.capyreader.app.R
+import com.capyreader.app.ui.components.SettingsRow
 import com.capyreader.app.common.RowItem
 import com.capyreader.app.ui.components.DialogCard
 import com.capyreader.app.ui.components.TextSwitch
@@ -76,21 +77,14 @@ private fun BreakingNewsSourcesRow(viewModel: GeneralSettingsViewModel) {
     val feeds by viewModel.feeds.collectAsStateWithLifecycle(initialValue = emptyList())
     var isOpen by remember { mutableStateOf(false) }
 
-    Box(
-        Modifier.clickable { isOpen = true }
-    ) {
-        ListItem(
-            headlineContent = {
-                Text(stringResource(R.string.settings_breaking_sources_title))
-            },
-            supportingContent = {
-                Text(
-                    stringResource(
-                        R.string.settings_breaking_sources_summary,
-                        viewModel.breakingNewsSources.size,
-                    )
-                )
-            },
+    RowItem {
+        SettingsRow(
+            title = stringResource(R.string.settings_breaking_sources_title),
+            subtitle = stringResource(
+                R.string.settings_breaking_sources_summary,
+                viewModel.breakingNewsSources.size,
+            ),
+            onClick = { isOpen = true },
         )
     }
 

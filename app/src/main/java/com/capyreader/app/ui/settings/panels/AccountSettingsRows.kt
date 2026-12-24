@@ -10,7 +10,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +31,7 @@ import com.capyreader.app.common.RowItem
 import com.capyreader.app.common.titleKey
 import com.capyreader.app.transfers.OPMLExporter
 import com.capyreader.app.transfers.StarredExporter
+import com.capyreader.app.ui.components.SettingsRow
 import com.capyreader.app.ui.components.TextSwitch
 import com.capyreader.app.ui.settings.AccountSettingsStrings
 import com.jocmp.capy.accounts.Source
@@ -40,10 +40,12 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun AccountNameRow(viewModel: AccountSettingsViewModel = koinViewModel()) {
-    ListItem(
-        headlineContent = { Text(stringResource(viewModel.accountSource.titleKey)) },
-        supportingContent = { Text(viewModel.accountName) },
-    )
+    RowItem {
+        SettingsRow(
+            title = stringResource(viewModel.accountSource.titleKey),
+            subtitle = viewModel.accountName,
+        )
+    }
 }
 
 @Composable
@@ -52,16 +54,13 @@ fun AccountServerRow(viewModel: AccountSettingsViewModel = koinViewModel()) {
         return
     }
 
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_section_account_server)) },
-        supportingContent = {
-            Text(
-                text = viewModel.accountURL,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-    )
+    RowItem {
+        SettingsRow(
+            title = stringResource(R.string.settings_section_account_server),
+            subtitle = viewModel.accountURL,
+            subtitleMaxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -98,10 +97,12 @@ fun RefreshOnOpenRow(viewModel: GeneralSettingsViewModel = koinViewModel()) {
 fun LastRefreshedRow(viewModel: AccountSettingsViewModel = koinViewModel()) {
     val lastRefreshedAt by viewModel.lastRefreshedAt.collectAsState()
 
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_last_refreshed)) },
-        supportingContent = { Text(lastRefreshed(lastRefreshedAt)) },
-    )
+    RowItem {
+        SettingsRow(
+            title = stringResource(R.string.settings_last_refreshed),
+            subtitle = lastRefreshed(lastRefreshedAt),
+        )
+    }
 }
 
 @Composable

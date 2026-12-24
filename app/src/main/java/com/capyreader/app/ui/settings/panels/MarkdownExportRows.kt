@@ -5,9 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +20,7 @@ import com.capyreader.app.common.RowItem
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.transfers.MarkdownExportQueue
 import com.capyreader.app.ui.articles.ArticleMarkdownProvider
+import com.capyreader.app.ui.components.SettingsRow
 import com.capyreader.app.ui.collectChangesWithCurrent
 import com.capyreader.app.ui.articles.rememberMarkdownExportActions
 import kotlinx.coroutines.launch
@@ -52,36 +51,33 @@ fun MarkdownExportFolderRow(
         }
     }
 
-    ListItem(
-        modifier = Modifier.clickable { picker.launch(null) },
-        headlineContent = { Text(stringResource(R.string.settings_markdown_folder_title)) },
-        supportingContent = {
-            Text(
-                text = folderLabel(tree) ?: stringResource(R.string.settings_markdown_folder_unset),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = if (tree.isBlank()) {
-            null
-        } else {
-            {
-                TextButton(
-                    onClick = {
-                        runCatching {
-                            context.contentResolver.releasePersistableUriPermission(
-                                Uri.parse(tree),
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                            )
+    RowItem {
+        SettingsRow(
+            title = stringResource(R.string.settings_markdown_folder_title),
+            subtitle = folderLabel(tree) ?: stringResource(R.string.settings_markdown_folder_unset),
+            subtitleMaxLines = 1,
+            onClick = { picker.launch(null) },
+            trailingContent = if (tree.isBlank()) {
+                null
+            } else {
+                {
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(
+                                    Uri.parse(tree),
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                                )
+                            }
+                            preferences.markdownExportTree.set("")
                         }
-                        preferences.markdownExportTree.set("")
+                    ) {
+                        Text(stringResource(R.string.settings_markdown_folder_forget))
                     }
-                ) {
-                    Text(stringResource(R.string.settings_markdown_folder_forget))
                 }
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 @Composable

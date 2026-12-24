@@ -89,7 +89,7 @@ fun AboutSettingsPanel() {
                 )
             }
         }
-        HorizontalDivider()
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         FormSection(title = stringResource(R.string.settings_about_license_title)) {
             Text(
                 text = stringResource(R.string.settings_about_license_value),
@@ -99,7 +99,7 @@ fun AboutSettingsPanel() {
                     .padding(16.dp)
             )
         }
-        HorizontalDivider()
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         Text(
             text = stringResource(R.string.settings_about_attribution),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -111,7 +111,7 @@ fun AboutSettingsPanel() {
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
-        HorizontalDivider()
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         Text(
             text = stringResource(R.string.settings_about_changelog_title),
             modifier = Modifier

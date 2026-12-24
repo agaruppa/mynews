@@ -102,6 +102,7 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
         Text(
             text = stringResource(R.string.ai_settings_provider_section),
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
         )
 
         ExposedDropdownMenuBox(
@@ -335,6 +336,7 @@ fun AiSettingsPanel(viewModel: AiSettingsViewModel = koinViewModel()) {
         Text(
             text = stringResource(R.string.ai_settings_translation_section),
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
         )
 
         // 0.5.39: the report, the queue line and the button stand right under the section title,

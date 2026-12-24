@@ -55,6 +55,7 @@ fun MaintenanceSettingsPanel(viewModel: MaintenanceSettingsViewModel = koinViewM
         Text(
             text = stringResource(R.string.maintenance_storage_section),
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
         )
 
         Text(

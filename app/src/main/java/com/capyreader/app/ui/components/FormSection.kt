@@ -11,11 +11,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.capyreader.app.preferences.ThemeMode
 import com.capyreader.app.ui.theme.CapyTheme
+import com.capyreader.app.ui.theme.Spacing
 
+/**
+ * A group of settings rows under one heading.
+ *
+ * The heading follows Material 3 (titleSmall in the primary colour, 16 dp from the edge), and the
+ * rows below it are [SettingsRow]s at the same 16 dp inset. Sections are separated by the 24 dp
+ * of [Spacing.xl] that the panel lays between them.
+ */
 @Composable
 fun FormSection(
     modifier: Modifier = Modifier,
@@ -25,14 +32,14 @@ fun FormSection(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         if (title != null) {
             Text(
                 text = title,
                 style = labelStyle.textStyle(),
-                color = colorScheme.surfaceTint,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                color = colorScheme.primary,
+                modifier = Modifier.padding(horizontal = Spacing.lg)
             )
         }
 
@@ -47,7 +54,7 @@ enum class LabelStyle {
 
 @Composable
 private fun LabelStyle.textStyle() = when (this) {
-    LabelStyle.LARGE -> typography.labelLarge
+    LabelStyle.LARGE -> typography.titleSmall
     LabelStyle.COMPACT -> TextStyle(fontSize = 12.sp)
 }
 
@@ -56,7 +63,7 @@ private fun LabelStyle.textStyle() = when (this) {
 private fun FormSectionPreview() {
     CapyTheme(themeMode = ThemeMode.DARK) {
         Surface {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                 FormSection(title = "My Title") {
                     Text("My content")
                 }

@@ -1,13 +1,14 @@
 package com.capyreader.app.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -18,8 +19,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -48,6 +47,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.capyreader.app.R
 import com.capyreader.app.ui.components.LocalSnackbarHost
+import com.capyreader.app.ui.components.SettingsRow
+import com.capyreader.app.ui.theme.Spacing
 import com.capyreader.app.ui.isSinglePane
 import com.capyreader.app.ui.settings.panels.SettingsPanel
 import com.capyreader.app.ui.settings.registry.SettingsEnvironment
@@ -215,17 +216,11 @@ private fun SettingsSearchResults(
 
     results.forEach { result ->
         SettingsListRow(onClick = { onSelect(result) }) {
-            ListItem(
+            SettingsRow(
+                title = result.title,
+                subtitle = result.path.takeIf { it.isNotEmpty() }?.joinToString(" › "),
                 leadingContent = {
                     Icon(result.panel.icon(), contentDescription = null)
-                },
-                headlineContent = {
-                    Text(result.title)
-                },
-                supportingContent = if (result.path.isNotEmpty()) {
-                    { Text(result.path.joinToString(" › ")) }
-                } else {
-                    null
                 },
             )
         }
@@ -239,37 +234,23 @@ private fun PanelItem(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val defaults = ListItemDefaults.colors()
-
     val containerColor = if (!isSinglePane() && selected) {
         MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
-        MaterialTheme.colorScheme.surface
+        Color.Transparent
     }
 
-    val contentColor = if (enabled) {
-        defaults.contentColor
-    } else {
-        defaults.disabledContentColor
-    }
-
-    SettingsListRow(onClick = onClick) {
-        ListItem(
-            leadingContent = {
-                Icon(panel.icon(), contentDescription = null)
-            },
-            colors = ListItemDefaults.colors(
-                containerColor = containerColor,
-                headlineColor = contentColor,
-                leadingIconColor = contentColor,
-            ),
-            headlineContent = {
-                Text(stringResource(panel.title))
-            },
-            supportingContent = if (enabled) {
+    SettingsListRow(containerColor = containerColor, onClick = onClick) {
+        SettingsRow(
+            title = stringResource(panel.title),
+            subtitle = if (enabled) {
                 null
             } else {
-                { Text(stringResource(R.string.settings_enable_refresh_call_to_action)) }
+                stringResource(R.string.settings_enable_refresh_call_to_action)
+            },
+            enabled = enabled,
+            leadingContent = {
+                Icon(panel.icon(), contentDescription = null)
             },
         )
     }
@@ -277,13 +258,15 @@ private fun PanelItem(
 
 @Composable
 private fun SettingsListRow(
+    containerColor: Color = Color.Transparent,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .padding(horizontal = Spacing.lg)
+            .clip(MaterialTheme.shapes.small)
+            .background(containerColor)
             .clickable(onClick = onClick)
     ) {
         content()

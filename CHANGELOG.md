@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.48] - 2026-12-23
+
+### Changed
+
+- Every settings screen now follows one Material 3 standard. The panel title is the standard small
+  top app bar (titleLarge, 22 sp) instead of the 28 sp headline of a large bar, so "Отображение и
+  облик" no longer looks like a page heading and the gap between the back arrow and the title is
+  gone.
+
+- One list row for the whole settings tree: the title in bodyLarge, the subtitle in bodyMedium on
+  onSurfaceVariant, a 56 dp minimum height, the Switch, checkbox or chevron in the trailing slot
+  and the same 16 dp inset everywhere. Section headings are titleSmall in the primary colour,
+  sections are separated by 24 dp and a divider, and rows inside a section carry an inset divider.
+  That covers Settings, Display & Appearance, Article List, Reader, E Ink, AI and translation,
+  Notifications, Maintenance, Advanced, Account, About and the pickers they open.
+
+- The theme row of Display & Appearance is a settings row now instead of a text field whose borders
+  were painted transparent: the preview thumbnail in MaterialTheme.shapes.small, the theme name as
+  the title and a dropdown arrow, opening a Material 3 dropdown menu.
+
+- The theme mode control is a Material 3 single-choice segmented button group: equal widths and a
+  single line of labelLarge per option, so "Как в системе" no longer wraps onto two lines in
+  Russian.
+
 ## [0.5.47] - 2026-12-23
 
 ### Changed
