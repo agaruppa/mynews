@@ -8,6 +8,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.50] - 2026-12-23
+
+### Changed
+
+- A manual refresh now shows the news as it arrives. A pass over 56 channels used to leave the list
+  untouched for the whole eighteen seconds and re-read it only at the end; the list now re-reads
+  itself while the pass is still running — at most once every second and a half, and only while the
+  reader is at the top of the list and not scrolling, so nothing slides out from under him. Scrolled
+  down, the list keeps its position and catches up when the pass ends.
+
+- A channel that has not answered in eight seconds no longer holds the pass. The wait has a
+  deadline; the channel that missed it writes nothing and is fetched again by the next pass, so its
+  conditional GET stays where it was.
+
+- The pass mark is written once per pass instead of once per channel. It was committed after every
+  channel — 56 times for 56 channels, each asking the articles table which channels had brought
+  anything — and is now one call with the whole list of covered channels at the end of the pass.
+
+- A tap on refresh while a pass is running says "a refresh is already running" instead of doing
+  nothing in silence.
+
+- A refresh less than a minute after the previous one says "everything is fresh" instead of running
+  a second full pass over every channel. The double tap and the pull right after a pass no longer
+  cost another eighteen seconds.
+
+### Fixed
+
+- A channel whose name could not be resolved (`UnknownHostException` — a resolver waking up, a radio
+  coming back from sleep) is retried once after 300 ms inside the same pass instead of waiting for
+  the next one. Ten channels a pass were lost to that.
+
+### Tests
+
+- The progress throttle lets the first channel through and drops the ones inside its interval.
+- A pass over several channels commits the pass mark once, with every covered channel.
+- A manual refresh under a minute after a pass reports "already fresh" and fetches nothing.
+- A channel that never answers is cut off at the deadline, writes no conditional GET, and the pass
+  ends without waiting for it; the other channels' articles are stored.
+- A channel that fails with `UnknownHostException` is fetched a second time, and a channel that
+  fails twice is not retried a third time.
+
 ## [0.5.49] - 2026-12-23
 
 ### Fixed

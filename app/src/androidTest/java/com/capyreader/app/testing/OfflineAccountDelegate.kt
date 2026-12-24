@@ -48,7 +48,11 @@ class OfflineAccountDelegate(private val database: Database) : AccountDelegate {
         return database.articlesQueries.findStatus(articleID).executeAsOne().read
     }
 
-    override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
+    override suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime?,
+        onProgress: () -> Unit,
+    ): Result<Unit> {
         val pending = pendingRefreshes.poll() ?: return Result.success(Unit)
 
         pending.release.await()

@@ -52,7 +52,11 @@ internal class MinifluxAccountDelegate(
     private val feedRecords = FeedRecords(database)
     private val taggingRecords = TaggingRecords(database)
 
-    override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
+    override suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime?,
+        onProgress: () -> Unit,
+    ): Result<Unit> {
         val startedAt = TimeHelpers.nowUTC()
 
         return try {

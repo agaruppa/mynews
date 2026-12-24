@@ -286,6 +286,19 @@ fun ArticleScreen(
             scrollBehavior = scrollBehavior
         )
 
+        // 0.5.50: the view model re-reads the list while a refresh pass is still running (the
+        // articles of the channels that have answered show up before the last channel does). It
+        // asks where the list is before it does: at the top a re-read is what the reader wants,
+        // scrolled down it would slide the rows out from under him. Reported here, where both
+        // list states meet, so the paged list and the magazine grid answer the same way.
+        LaunchedEffect(scrollState) {
+            snapshotFlow {
+                scrollState.firstVisibleItemIndex to scrollState.isScrollInProgress
+            }.collect { (index, scrolling) ->
+                viewModel.onListScroll(index = index, scrolling = scrolling)
+            }
+        }
+
         val scrollToTop = {
             coroutineScope.launch {
                 scrollState.scrollToItem(0)
@@ -322,6 +335,8 @@ fun ArticleScreen(
             val message = when (reason) {
                 RefreshSkipReason.Mobile -> context.getString(R.string.refresh_skipped_mobile)
                 RefreshSkipReason.ModelDownload -> context.getString(R.string.refresh_skipped_model_download)
+                RefreshSkipReason.AlreadyFresh -> context.getString(R.string.refresh_skipped_fresh)
+                RefreshSkipReason.AlreadyRunning -> context.getString(R.string.refresh_skipped_running)
             }
             snackbarHostState.showSnackbar(
                 message = message,

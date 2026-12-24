@@ -62,7 +62,11 @@ internal class ReaderAccountDelegate(
     private val taggingRecords = TaggingRecords(database)
     private val savedSearchRecords = SavedSearchRecords(database)
 
-    override suspend fun refresh(filter: ArticleFilter, cutoffDate: ZonedDateTime?): Result<Unit> {
+    override suspend fun refresh(
+        filter: ArticleFilter,
+        cutoffDate: ZonedDateTime?,
+        onProgress: () -> Unit,
+    ): Result<Unit> {
         return withErrorHandling {
             // The moment this pass began, taken before the first article is fetched: every article
             // the pass brings arrives at or after it, and the mark is committed at the end only for

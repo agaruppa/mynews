@@ -156,6 +156,49 @@ class ArticleScreenViewModelTest {
     }
 
     @Test
+    fun `a refresh less than a minute after the last pass says everything is fresh`() = runTest {
+        // 0.5.50: a pass that just ended leaves nothing to fetch; the tap says so instead of
+        // starting the whole pass over again.
+        every { account.preferences.lastRefreshedAt.get() } returns
+            (System.currentTimeMillis() / 1000)
+
+        val viewModel = buildViewModel()
+
+        advanceUntilIdle()
+
+        viewModel.refreshAll()
+
+        advanceUntilIdle()
+
+        assertEquals(RefreshSkipReason.AlreadyFresh, viewModel.refreshSkipReason)
+        assertFalse(viewModel.isRefreshing.value)
+        coVerify(exactly = 0) { account.refresh(any(), any()) }
+    }
+
+    @Test
+    fun `a tap while a refresh is running says so instead of staying silent`() = runTest {
+        every { account.preferences.lastRefreshedAt.get() } returns
+            ZonedDateTime.parse("2023-11-14T22:13:20Z").toEpochSecond()
+
+        val viewModel = buildViewModel()
+
+        viewModel.isRefreshing.test {
+            assertFalse(awaitItem())
+
+            viewModel.refreshAll()
+            assertTrue(awaitItem())
+
+            viewModel.refresh(ArticleFilter.default())
+
+            assertEquals(RefreshSkipReason.AlreadyRunning, viewModel.refreshSkipReason)
+
+            advanceUntilIdle()
+
+            assertFalse(awaitItem())
+        }
+    }
+
+    @Test
     fun `refreshAll raises the one refresh flag until the refresh finishes`() = runTest {
         every { account.preferences.lastRefreshedAt.get() } returns
             ZonedDateTime.parse("2023-11-14T22:13:20Z").toEpochSecond()
@@ -199,14 +242,14 @@ class ArticleScreenViewModelTest {
             expectNoEvents()
         }
 
-        coVerify(exactly = 1) { account.refresh(any()) }
+        coVerify(exactly = 1) { account.refresh(any(), any()) }
     }
 
     @Test
     fun `the refresh flag drops when the refresh fails`() = runTest {
         every { account.preferences.lastRefreshedAt.get() } returns
             ZonedDateTime.parse("2023-11-14T22:13:20Z").toEpochSecond()
-        coEvery { account.refresh(any()) } returns Result.failure(IOException("offline"))
+        coEvery { account.refresh(any(), any()) } returns Result.failure(IOException("offline"))
 
         val viewModel = buildViewModel()
 
@@ -250,7 +293,7 @@ class ArticleScreenViewModelTest {
     fun `a pull that fails drops the indicator and hands back the failure to say out loud`() = runTest {
         every { account.preferences.lastRefreshedAt.get() } returns
             ZonedDateTime.parse("2023-11-14T22:13:20Z").toEpochSecond()
-        coEvery { account.refresh(any()) } returns Result.failure(IOException("offline"))
+        coEvery { account.refresh(any(), any()) } returns Result.failure(IOException("offline"))
 
         val viewModel = buildViewModel()
         var outcome: Result<Unit>? = null
@@ -296,7 +339,7 @@ class ArticleScreenViewModelTest {
         }
 
         assertEquals(1, reported)
-        coVerify(exactly = 1) { account.refresh(any()) }
+        coVerify(exactly = 1) { account.refresh(any(), any()) }
     }
 
     @Test

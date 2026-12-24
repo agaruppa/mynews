@@ -157,6 +157,8 @@
     <string name="article_list_retry">Try again</string>
     <string name="feed_action_translation_disabled">Don\'t translate this feed</string>
     <string name="refresh_skipped_mobile">Refresh skipped on mobile network</string>
+    <string name="refresh_skipped_fresh">Everything is fresh — updated less than a minute ago</string>
+    <string name="refresh_skipped_running">A refresh is already running</string>
     <string name="refresh_skipped_model_download">Translation model not downloaded — connect to Wi-Fi to download it</string>
     <string name="opml_import_button_text">Import from File</string>
     <string name="opml_export_button_text">Export to OPML</string>

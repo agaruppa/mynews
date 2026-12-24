@@ -43,7 +43,7 @@ class AccountTest {
             source = com.jocmp.capy.accounts.Source.FEEDBIN,
         )
         syncRecords = SyncStatusRecords(account.database)
-        coEvery { account.delegate.refresh(any(), any()) }.returns(Result.success(Unit))
+        coEvery { account.delegate.refresh(any(), any(), any()) }.returns(Result.success(Unit))
     }
 
     @Test

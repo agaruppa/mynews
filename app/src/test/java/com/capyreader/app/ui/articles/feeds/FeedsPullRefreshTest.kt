@@ -80,7 +80,7 @@ class FeedsPullRefreshTest {
             every { countAllBySavedSearch(any()) } returns flowOf(emptyMap())
             every { countAllByStatus(any()) } returns flowOf(0L)
             every { source } returns Source.LOCAL
-            coEvery { refresh(any()) } returns Result.success(Unit)
+            coEvery { refresh(any(), any()) } returns Result.success(Unit)
             every { preferences } returns mockk(relaxed = true) {
                 every { lastRefreshedAt } returns mockk(relaxed = true) {
                     // Already synced, so opening the screen does not refresh by itself: the only
@@ -124,7 +124,7 @@ class FeedsPullRefreshTest {
         advanceUntilIdle()
 
         // The same call the refresh button makes: the feeds, not the narrow filter of the pane.
-        coVerify(exactly = 1) { account.refresh(ArticleFilter.default()) }
+        coVerify(exactly = 1) { account.refresh(ArticleFilter.default(), any()) }
         assertTrue("a finished pull reports success", outcome?.isSuccess == true)
         assertFalse("the indicator is down once the pull is over", viewModel.isRefreshing.value)
     }
@@ -132,7 +132,7 @@ class FeedsPullRefreshTest {
     @Test
     fun `a refused pull drops the indicator, reports the failure, and the next pull runs again`() =
         runTest {
-            coEvery { account.refresh(any()) } returns Result.failure(IOException("offline"))
+            coEvery { account.refresh(any(), any()) } returns Result.failure(IOException("offline"))
 
             val viewModel = buildViewModel()
             advanceUntilIdle()
@@ -147,7 +147,7 @@ class FeedsPullRefreshTest {
             assertEquals("the failure reaches the caller that shows the message", 1, failures)
 
             // The network comes back; the pull is not disabled by the earlier failure.
-            coEvery { account.refresh(any()) } returns Result.success(Unit)
+            coEvery { account.refresh(any(), any()) } returns Result.success(Unit)
             var secondOutcome: Result<Unit>? = null
             viewModel.refreshAll { secondOutcome = it }
             advanceUntilIdle()
@@ -155,7 +155,7 @@ class FeedsPullRefreshTest {
             assertFalse(viewModel.isRefreshing.value)
             assertTrue(secondOutcome?.isSuccess == true)
             assertEquals("a good pull is not reported as a failure", 1, failures)
-            coVerify(exactly = 2) { account.refresh(any()) }
+            coVerify(exactly = 2) { account.refresh(any(), any()) }
         }
 
     private fun buildViewModel(): ArticleScreenViewModel {

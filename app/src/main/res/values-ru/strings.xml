@@ -403,6 +403,8 @@
     <string name="article_list_retry">Повторить</string>
     <string name="feed_action_translation_disabled">Не переводить этот канал</string>
     <string name="refresh_skipped_mobile">Обновление пропущено в мобильной сети</string>
+    <string name="refresh_skipped_fresh">Всё свежее — обновлено меньше минуты назад</string>
+    <string name="refresh_skipped_running">Обновление уже идёт</string>
     <string name="refresh_skipped_model_download">Нужна загрузка модели перевода — подключите Wi-Fi</string>
 
     <string name="mark_read_position_toolbar">Панель инструментов</string>

@@ -173,6 +173,18 @@ class ArticleScreenViewModel(
     private var refreshJob: Job? = null
 
     /**
+     * 0.5.50: where the list is scrolled, as the list reports it (see [onListScroll]). The live
+     * re-read of the list during a pass ([onRefreshProgress]) asks these before it touches the
+     * issue: at the top, a re-read shows the new articles where the reader expects them; scrolled
+     * down, the same re-read would slide the rows out from under the reader.
+     */
+    @Volatile
+    private var listScrollIndex: Int = 0
+
+    @Volatile
+    private var listScrollInProgress: Boolean = false
+
+    /**
      * 0.5.37: when the list last asked for a pass over the headlines because rows were still
      * untranslated. A row is read against the cache as it is drawn, so this runs often; the
      * question is asked once every [TITLE_PASS_REQUEST_INTERVAL_MILLIS] at most, and a pass already
@@ -972,14 +984,17 @@ class ArticleScreenViewModel(
      * [Result.failure] when the network or the account refused it. A refresh the settings skipped
      * (mobile data only) is not a failure — the skip has a message of its own.
      */
-    private suspend fun refreshFilter(filter: ArticleFilter): Result<Unit> {
+    private suspend fun refreshFilter(
+        filter: ArticleFilter,
+        onProgress: () -> Unit = {},
+    ): Result<Unit> {
         if (appPreferences.refreshOnWiFiOnly.get() && !application.isOnWifi()) {
             CapyLog.info("refresh_skipped_mobile", mapOf("type" to "foreground"))
             refreshSkipReason = RefreshSkipReason.Mobile
             return Result.success(Unit)
         }
 
-        val result = account.refresh(filter)
+        val result = account.refresh(filter, onProgress = onProgress)
 
         result.onFailure { throwable ->
             if (throwable is UnauthorizedError && _showUnauthorizedMessage == UnauthorizedMessageState.HIDE) {
@@ -1030,7 +1045,29 @@ class ArticleScreenViewModel(
         onComplete: (Result<Unit>) -> Unit = {},
     ) {
         if (!_isRefreshing.compareAndSet(expect = false, update = true)) {
+            // 0.5.50: a tap while a pass is running is no longer swallowed in silence. The button
+            // already spins (`isRefreshing`), and the message says why nothing new started.
             CapyLog.debug("refresh_skip", mapOf("reason" to "already_running"))
+            refreshSkipReason = RefreshSkipReason.AlreadyRunning
+            return
+        }
+
+        // 0.5.50: nothing to fetch. A pass that ended less than a minute ago is still "just now" —
+        // a second tap (or a pull straight after the pass) says so instead of starting the whole
+        // 56-channel pass again and making the reader wait for the same articles twice.
+        val lastRefreshedAt = account.preferences.lastRefreshedAt.get()
+
+        if (isRefreshFresh(lastRefreshedAtSeconds = lastRefreshedAt, nowMillis = System.currentTimeMillis())) {
+            _isRefreshing.value = false
+            CapyLog.debug(
+                "refresh_skip",
+                mapOf(
+                    "reason" to "fresh",
+                    "age_ms" to (System.currentTimeMillis() - lastRefreshedAt * 1000L),
+                )
+            )
+            refreshSkipReason = RefreshSkipReason.AlreadyFresh
+            onComplete(Result.success(Unit))
             return
         }
 
@@ -1038,7 +1075,7 @@ class ArticleScreenViewModel(
 
         refreshJob = viewModelScope.launch(ioDispatcher) {
             try {
-                val result = refreshFilter(filter)
+                val result = refreshFilter(filter, onProgress = ::onRefreshProgress)
                 updateArticlesSince()
                 resetScrollHighWaterMark()
                 onComplete(result)
@@ -1046,6 +1083,36 @@ class ArticleScreenViewModel(
                 _isRefreshing.value = false
             }
         }
+    }
+
+    /**
+     * 0.5.50: the list re-reads itself while the pass is still running, so the articles of the
+     * channels that have answered are on screen before the last channel does. The delegate decides
+     * how often (one call per 1.5 s at most, see `RefreshProgressThrottle`).
+     *
+     * The scroll is left alone: the list is only re-read while the reader is at the top and not
+     * moving it. Scrolled down, the issue is a different one after the re-read — the rows under the
+     * reader would change — so the re-read waits for the end of the pass (which already does it),
+     * and the position the reader is looking at stays exactly where it is.
+     */
+    private fun onRefreshProgress() {
+        if (listScrollInProgress || listScrollIndex > 0) {
+            CapyLog.debug(
+                "refresh_progress_deferred",
+                mapOf("index" to listScrollIndex, "scrolling" to listScrollInProgress)
+            )
+            return
+        }
+
+        CapyLog.debug("refresh_progress", mapOf("index" to listScrollIndex))
+
+        updateArticlesSince()
+    }
+
+    /** The list reports its scroll position here; see [onRefreshProgress]. */
+    fun onListScroll(index: Int, scrolling: Boolean) {
+        listScrollIndex = index
+        listScrollInProgress = scrolling
     }
 
     fun refreshAll(onComplete: (Result<Unit>) -> Unit = {}) {
@@ -1646,3 +1713,24 @@ internal fun showsWholeHistory(query: String?, status: ArticleStatus): Boolean =
  * not an excuse for a second refresh.
  */
 private const val REFRESH_ON_OPEN_INTERVAL_MILLIS = 15 * 60 * 1000L
+
+/**
+ * 0.5.50: how young a pass has to be for a manual refresh to be answered with "already fresh"
+ * instead of a second pass over every channel. One minute: long enough to swallow the double tap
+ * and the pull that follows the pass, short enough that a reader who wants fresh news waits for a
+ * minute at most.
+ */
+internal const val FRESH_REFRESH_INTERVAL_MILLIS = 60 * 1000L
+
+/**
+ * 0.5.50: the rule behind "everything is fresh" — a pass that ended less than a minute ago (and
+ * did end at all: 0 means never refreshed) leaves nothing to fetch. A stamp in the future (a clock
+ * that went back) is treated as fresh rather than as a reason to run a pass.
+ */
+internal fun isRefreshFresh(lastRefreshedAtSeconds: Long, nowMillis: Long): Boolean {
+    if (lastRefreshedAtSeconds <= 0L) return false
+
+    val ageMillis = nowMillis - lastRefreshedAtSeconds * 1000L
+
+    return ageMillis < FRESH_REFRESH_INTERVAL_MILLIS
+}

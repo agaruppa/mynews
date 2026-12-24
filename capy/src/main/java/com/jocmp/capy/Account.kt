@@ -280,7 +280,14 @@ data class Account(
             })
     }
 
-    suspend fun refresh(filter: ArticleFilter = ArticleFilter.default()): Result<Unit> {
+    /**
+     * 0.5.50: [onProgress] is handed to the delegate, which calls it after a channel brought
+     * articles — the list re-reads itself on it so the reader sees the news as it arrives.
+     */
+    suspend fun refresh(
+        filter: ArticleFilter = ArticleFilter.default(),
+        onProgress: () -> Unit = {},
+    ): Result<Unit> {
         return try {
             sendArticleStatus()
 
@@ -299,7 +306,7 @@ data class Account(
             // a pass over one channel leaves the other channels' issues alone and a pass that finds
             // no news leaves every issue as it was. It cannot live here: this method does not know
             // which channels the delegate will cover.
-            val result = delegate.refresh(filter, cutoffDate = cutoffDate)
+            val result = delegate.refresh(filter, cutoffDate = cutoffDate, onProgress = onProgress)
 
             // A refresh does not change what is read: the pass mark alone moves the issue and the
             // archive (`ARCHIVE_GRACE_HOURS` in the app's `ArchiveLogic`), and the unread list keeps

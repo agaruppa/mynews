@@ -80,7 +80,7 @@ class BreakingNewsSwitchTest {
             every { countAllBySavedSearch(any()) } returns flowOf(emptyMap())
             every { countAllByStatus(any()) } returns flowOf(0L)
             every { source } returns Source.LOCAL
-            coEvery { refresh(any()) } returns Result.success(Unit)
+            coEvery { refresh(any(), any()) } returns Result.success(Unit)
             every { preferences } returns mockk(relaxed = true) {
                 every { lastRefreshedAt } returns mockk(relaxed = true) {
                     every { get() } returns 0L
