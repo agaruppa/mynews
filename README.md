@@ -22,13 +22,18 @@ The fork keeps the upstream engine (feed parsing, sync with Feedbin / FreshRSS /
 - **Full rebranding.** New application name, icon, navigation mark, notification icon and widget graphics. All artwork of the original brand was replaced or removed.
 - **Complete Russian interface**, including a Russian locale declaration so Android's per-app language setting switches the whole app.
 - **New "Folders" screen** in Settings (under the account section): list all feeds folders with the number of feeds in each, create a folder together with the feeds that belong to it, rename, delete with confirmation, and toggle feeds in or out of a folder.
+- **Optional article translation with a key in the Android Keystore.** Headlines and article bodies can be translated by an online engine, or by a chat model of your choice with your own API key. The key is encrypted with an AES-256-GCM key held by the Android Keystore and is never stored in plain preferences; translation is off until you turn it on.
+- **Cache and storage maintenance.** A Maintenance screen shows the space used by the database, images, HTTP cache, other cache and translations, and lets you set a cache limit (MB) and an article retention (days), run a cleanup now and compact the database.
+- **Per-channel daily quota** for translated articles, with a "Show all" option.
 - **About screen cleaned up**: donation links, project websites and marketing lines removed; the GPL attribution line to the upstream project is kept.
 - **Saved images** go to `Pictures/My News`.
 - **Crash log export** writes `mynews_crash_logs.txt`; nothing is sent anywhere automatically — the file is created locally and you choose the recipient through Android's share sheet.
 
 ## Install
 
-Download `MyNews-0.3.1.apk` from the [Releases](../../releases) page and open it on the device (Android 11 / API 30 or newer). You may need to allow installation from unknown sources.
+Download the latest APK from the [Releases page](https://github.com/agaruppa/mynews/releases/latest) and open it on the device (Android 11 / API 30 or newer). You may need to allow installation from unknown sources.
+
+The app is also published in the project's own F-Droid repository: <https://agaruppa.github.io/fdroid/repo> — add that address in F-Droid under Settings → Repositories to get updates from there.
 
 The APK is signed with a project-specific key. Builds of the upstream app cannot be installed over it, and vice versa — export your subscriptions first if you are migrating.
 
@@ -41,6 +46,8 @@ Requirements: JDK 21, Android SDK with `compileSdk 37` and build-tools 37.
 ```
 
 The `free` flavour is the one used for the released APK: no Firebase, no Crashlytics, no analytics. Signing is configured through `secrets.properties` (not tracked), with `store_password`, `key_alias` and `key_password`, pointing at a keystore of your own.
+
+`versionName` and `versionCode` in `app/build.gradle.kts` are **release-time values, not source values**. They are written by `scripts/bumpver update --tag=final` (driven by `bumpver.yml`), which bumps the version, commits it and tags the release. The `main` branch therefore keeps the old placeholder `0.3.1` / `1` — that is expected and not a stale version: the published version lives in the release tag and in `qa/*` branches, not in `main`.
 
 ## Releases
 
