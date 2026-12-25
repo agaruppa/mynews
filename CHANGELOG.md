@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.60] - 2026-12-25 — the app icon is the owner's v2 artwork
+
+The launcher icon is now the second set from the owner's icon sheet: a newspaper with a globe and a
+maple leaf on a `#1192B4` field, with the same glyph as the monochrome layer for Android 13+.
+
+- Adaptive icon: `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` keep the colour
+  background (`@color/ic_launcher_background`, `#1192B4` in both the day and the night value), take
+  the artwork as the foreground (`mipmap-*/ic_launcher_foreground.png`, 108/162/216/324/432 px,
+  fitted into the 66 dp safe zone of the 108 dp canvas) and the white glyph as `<monochrome>`
+  (`mipmap-*/ic_launcher_monochrome.png`, new) instead of the `mynews_small` drawable.
+- Legacy icons regenerated from the same 512 px source: `mipmap-*/ic_launcher.png` (rounded square)
+  and `ic_launcher_round.png` (a circle on the background colour) at 48/72/96/144/192 px.
+- The night foregrounds in `mipmap-night-*` carry the same artwork, so the icon no longer changes
+  with the system night mode.
+- Store icons: `app/src/main/ic_launcher-playstore.png` and `fastlane/metadata/android/en-US/images/icon.png`.
+- Nothing else moves: package name, signing, the debug build's own background colour, the nightly
+  source set and `drawable-nodpi/mynews_small.png` (the notification small icon) stay as they were.
+
 ## [0.5.59] - 2026-12-24 — the Google "preferred source" badge goes with the rest of the banners
 
 9to5Mac and its likes carry a plate of their own: two pictures, light and dark, wrapped in a link to

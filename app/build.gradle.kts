@@ -27,8 +27,8 @@ android {
         applicationId = "com.agaruppa.mynews"
         minSdk = 30
         targetSdk = 36
-        versionCode = 67
-        versionName = "0.5.59"
+        versionCode = 68
+        versionName = "0.5.60"
 
         // The published APK ships 64-bit ARM only: every variant, release included,
         // is filtered here so the release index never picks up another ABI by accident.
