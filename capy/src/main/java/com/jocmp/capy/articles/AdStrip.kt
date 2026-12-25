@@ -16,6 +16,12 @@ import java.util.IdentityHashMap
  * both of them: [ArticleFlattenExt] calls it before [readableHtml], the two translation engines
  * call it before [com.jocmp.capy.translation.HtmlSegments].
  *
+ * 0.5.59: the "Add <site> as a preferred source on Google" badge — Google's own advert for its
+ * source preferences, drawn on 9to5Mac and its likes — is taken out of the body as well: by its
+ * link to `google.com/preferences/source` and by the `google-preferred` / `preferred-source`
+ * tokens of its class. It is advertising, not one of the groups, so it goes whenever the clean-up
+ * is on.
+ *
  * 0.5.58: the pass also takes out what surrounds the article on the page — share buttons, subscribe
  * and promo boxes, "read also" teasers, navigation menus, cookie banners and bare stubs of blocks.
  * Each group has its own switch in [CleanupOptions] (Settings → «Очистка статей»), and each of them
@@ -91,6 +97,16 @@ object AdStrip {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * 0.5.59: the "Google preferred source" badge — Google's own advert for its source preferences.
+     * Two exact markers only: `preferred-source` and `google-preferred`. `badge` on its own is an
+     * innocent word (a status badge, a label) and is left where it is.
+     */
+    private val PREFERRED_SOURCE_TOKEN = Regex(
+        "(^|[-_ ])(preferred-source|google-preferred)([-_ ]|$)",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Markup that is advertising whatever it says. */
     private const val AD_MARKERS = "[data-ad], [data-ad-slot], [id^=div-gpt-ad], ins.adsbygoogle"
 
@@ -162,7 +178,7 @@ object AdStrip {
         }
 
         for (link in body.select("a[href]")) {
-            if (isAdvertisingLink(link)) remove(link, emptied)
+            if (isAdvertisingLink(link) || isGooglePreferredSourceLink(link)) remove(link, emptied)
         }
 
         // 2. Class and id, token by token, behind the article guard of rule 3.
@@ -323,6 +339,52 @@ object AdStrip {
         return AD_HOSTS.any { host.contains(it, ignoreCase = true) }
     }
 
+    /**
+     * 0.5.59: a link to Google's "preferred source" page — `google.com/preferences/source`, the one
+     * the badge on 9to5Mac points at. The host is matched whole (`google.com` or a subdomain of
+     * it), the path has to start with `/preferences/source`; `www.`, a protocol-relative `//` and a
+     * missing scheme are the same address, so the badge is recognised whichever way the page writes
+     * it. An ordinary link to google.com — a search, a map, a home page — is not this.
+     */
+    private fun isGooglePreferredSourceLink(link: Element): Boolean {
+        val href = link.attr("href").trim()
+
+        if (href.isEmpty()) return false
+
+        val absolute = when {
+            href.startsWith("//") -> "https:$href"
+            href.startsWith("http://", ignoreCase = true) -> href
+            href.startsWith("https://", ignoreCase = true) -> href
+            hasScheme(href) -> return false
+            else -> "https://$href"
+        }
+
+        val uri = try {
+            URI(absolute)
+        } catch (e: Exception) {
+            return false
+        }
+
+        val host = uri.host?.lowercase() ?: return false
+
+        if (host != "google.com" && !host.endsWith(".google.com")) return false
+
+        val path = uri.path?.lowercase() ?: return false
+
+        return path.startsWith("/preferences/source")
+    }
+
+    /** `mailto:`, `javascript:` and their likes: a scheme, and not one of http or https. */
+    private fun hasScheme(href: String): Boolean {
+        val colon = href.indexOf(':')
+
+        if (colon <= 0) return false
+
+        val slash = href.indexOf('/')
+
+        return slash == -1 || colon < slash
+    }
+
     private fun hostOf(href: String): String? {
         val absolute = if (href.startsWith("//")) "https:$href" else href
 
@@ -379,7 +441,9 @@ object AdStrip {
     private fun isAdvertisingToken(token: String): Boolean {
         if (token.isEmpty()) return false
 
-        return AD_TOKEN.containsMatchIn(withCamelBoundaries(token))
+        val normalized = withCamelBoundaries(token)
+
+        return AD_TOKEN.containsMatchIn(normalized) || PREFERRED_SOURCE_TOKEN.containsMatchIn(normalized)
     }
 
     /** `AdBanner` reads as `Ad-Banner`, so the token boundary rule sees the two words in it. */

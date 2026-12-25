@@ -238,6 +238,161 @@ class AdStripTest {
         )
     }
 
+    // --- 0.5.59: the "Google preferred source" badge -------------------------------
+
+    /** The badge exactly as 9to5Mac draws it (see the saved badge-sample.html). */
+    private val GOOGLE_BADGE = """
+        <div class="google-preferred-source-badge">
+            <a target="_blank" rel="nofollow" href="https://google.com/preferences/source?q=https://9to5mac.com" aria-label="Add 9to5Mac as a preferred source on Google">
+                <img decoding="async" class="google-preferred-source-badge-dark" src="https://9to5mac.com/wp-content/themes/ninetofive/dist/images/google-preferred-source-badge-dark.png" alt="Add 9to5Mac as a preferred source on Google" />
+                <img decoding="async" class="google-preferred-source-badge-light" src="https://9to5mac.com/wp-content/themes/ninetofive/dist/images/google-preferred-source-badge-light.png" alt="Add 9to5Mac as a preferred source on Google" />
+            </a>
+        </div>
+    """.trimIndent()
+
+    @Test
+    fun `the google preferred source badge goes and the article stays`() {
+        val html = """
+            <div class="article-body">
+                <p>Proton Translate and Apple Translate take different roads to the same place.</p>
+                <p>Both keep the text on the phone, but only one of them is open about it.</p>
+                $GOOGLE_BADGE
+                <p>That is the whole of the difference, and it matters.</p>
+            </div>
+        """.trimIndent()
+
+        val result = html.stripAds()
+
+        assertFalse(result.contains("preferred source"), "the badge caption is gone")
+        assertFalse(result.contains("google-preferred-source"), "the badge markup is gone")
+        assertFalse(result.contains("preferences/source"), "the badge link is gone")
+        assertFalse(result.contains("google-preferred-source-badge-dark.png"), "the dark plate is gone")
+        assertFalse(result.contains("google-preferred-source-badge-light.png"), "the light plate is gone")
+        assertTrue(result.contains("Proton Translate and Apple Translate"), "the lead paragraph stays")
+        assertTrue(result.contains("only one of them is open about it"), "the second paragraph stays")
+        assertTrue(result.contains("That is the whole of the difference"), "the closing paragraph stays")
+        assertEquals(3, paragraphCount(result), "the article keeps its three paragraphs")
+    }
+
+    @Test
+    fun `a badge block without a link goes too`() {
+        val html = """
+            <p>Первый абзац статьи.</p>
+            <p>Второй абзац статьи.</p>
+            <div class="google-preferred-source-badge">Add 9to5Mac as a preferred source on Google</div>
+            <div class="google-preferred-source-badge"><img src="https://example.com/badge.png" alt="Add 9to5Mac as a preferred source on Google"></div>
+            <p>Третий абзац статьи.</p>
+        """.trimIndent()
+
+        val result = html.stripAds()
+
+        assertFalse(result.contains("preferred source"), "the words of the badge are gone")
+        assertFalse(result.contains("google-preferred-source"), "the containers are gone")
+        assertTrue(result.contains("Первый абзац статьи."))
+        assertTrue(result.contains("Третий абзац статьи."))
+        assertEquals(3, paragraphCount(result))
+    }
+
+    @Test
+    fun `a link to google preferences source goes whichever way the page writes it`() {
+        val hrefs = listOf(
+            "https://google.com/preferences/source?q=https://9to5mac.com",
+            "https://www.google.com/preferences/source?q=example.com",
+            "//google.com/preferences/source?q=example.com",
+            "google.com/preferences/source?q=example.com",
+            "http://google.com/preferences/source",
+        )
+
+        for (href in hrefs) {
+            val html = """
+                <p>Первый абзац статьи.</p>
+                <p>Второй абзац статьи.</p>
+                <p><a href="$href">Add as a preferred source on Google</a></p>
+                <p>Третий абзац статьи.</p>
+            """.trimIndent()
+
+            val result = html.stripAds()
+
+            assertFalse(result.contains("preferred source on Google"), "removed: $href")
+            assertFalse(result.contains("preferences/source"), "removed: $href")
+            assertTrue(result.contains("Первый абзац статьи."), "kept the text: $href")
+        }
+    }
+
+    @Test
+    fun `an ordinary badge is not a google preferred source badge`() {
+        val html = """
+            <p>Первый абзац статьи.</p>
+            <p>Второй абзац статьи.</p>
+            <div class="badge"><p>Новинка недели</p></div>
+            <div class="some-badge"><p>Метка редакции</p></div>
+            <img class="badge" src="https://example.com/badge.png" alt="badge" width="120" height="40">
+            <p>Третий абзац статьи.</p>
+        """.trimIndent()
+
+        val result = html.stripAds()
+
+        assertTrue(result.contains("class=\"badge\""), "a plain badge stays")
+        assertTrue(result.contains("class=\"some-badge\""), "some-badge stays")
+        assertTrue(result.contains("Новинка недели"), "its text stays")
+        assertTrue(result.contains("Метка редакции"), "its text stays")
+        assertTrue(result.contains("badge.png"), "a picture with the badge class stays")
+    }
+
+    @Test
+    fun `an ordinary link to google is not touched`() {
+        val html = """
+            <p>Первый абзац статьи.</p>
+            <p>Второй абзац статьи.</p>
+            <p><a href="https://www.google.com/search?q=proton+translate">Поиск в Google</a></p>
+            <p><a href="https://google.com/">Google</a></p>
+            <p><a href="https://google.com/preferences/ads">Настройки рекламы</a></p>
+            <p><a href="https://blog.google/products/">Блог Google</a></p>
+            <p>Третий абзац статьи.</p>
+        """.trimIndent()
+
+        val result = html.stripAds()
+
+        assertTrue(result.contains("google.com/search?q=proton+translate"), "a search link stays")
+        assertTrue(result.contains("href=\"https://google.com/\""), "the home page link stays")
+        assertTrue(result.contains("google.com/preferences/ads"), "the ads preferences link stays")
+        assertTrue(result.contains("blog.google/products/"), "a blog link stays")
+        assertTrue(result.contains("Поиск в Google"), "the link text stays")
+    }
+
+    @Test
+    fun `the badge clean-up is idempotent`() {
+        val html = """
+            <p>Первый абзац статьи.</p>
+            <p>Второй абзац статьи.</p>
+            $GOOGLE_BADGE
+            <p>Третий абзац статьи.</p>
+        """.trimIndent()
+
+        val once = html.stripAds()
+        val twice = once.stripAds()
+
+        assertFalse(once.contains("preferred source"))
+        assertEquals(once, twice, "a second pass changes nothing")
+    }
+
+    @Test
+    fun `the badge goes with the master switch on and stays with it off`() {
+        val html = """
+            <p>Первый абзац статьи.</p>
+            <p>Второй абзац статьи.</p>
+            $GOOGLE_BADGE
+            <p>Третий абзац статьи.</p>
+        """.trimIndent()
+
+        assertFalse(html.stripAds(CleanupOptions.DEFAULT).contains("preferred source"))
+
+        val untouched = html.stripAds(CleanupOptions.OFF)
+
+        assertTrue(untouched.contains("preferred source"), "with the switch off the badge stays")
+        assertEquals(html, untouched, "with the switch off the body is as it came")
+    }
+
     private fun normalized(html: String): String {
         val document = Jsoup.parseBodyFragment(html)
 

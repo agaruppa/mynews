@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 My News is a fork of Capy Reader (GPL-3.0). Changes made in this fork are listed
 below; the upstream history is not reproduced here.
 
+## [0.5.59] - 2026-12-24 — the Google "preferred source" badge goes with the rest of the banners
+
+9to5Mac and its likes carry a plate of their own: two pictures, light and dark, wrapped in a link to
+`google.com/preferences/source` and captioned "Add 9to5Mac as a preferred source on Google". Nothing
+in its class or id matched the advertising rules, so with the article clean-up on the plate stayed
+in the body, alt text and all.
+
+- `AdStrip` takes it out by the exact markers it is made of: an `<a href>` whose host is `google.com`
+  (or a subdomain of it, `www.`, protocol-relative `//` and a missing scheme alike) and whose path
+  starts with `/preferences/source` is removed, and the emptied wrapper goes with it; and a class or
+  id token `google-preferred` or `preferred-source` is advertising under the same rule that catches
+  `promo` and `ad-banner`, so a badge block with other markup goes as well.
+- The badge is advertising, not one of the groups: it goes whenever Settings -> «Очистка статей» is
+  on, whatever the «Поделиться», «Подписки и промо», «Читайте также», «Навигация» or «Короткие
+  блоки» switches say. With the master switch off the body is left exactly as it came.
+- Nothing else moves: `class="badge"` and `class="some-badge"` stay, a picture of a badge stays, and
+  an ordinary link to google.com — a search, a home page, the ads preferences — stays.
+
 ## [0.5.58] - 2026-12-24 — the opened article comes in clean, and the subscriptions go in one tap
 
 Two changes land together: the opened article is cleaned before it is shown and translated, and the
